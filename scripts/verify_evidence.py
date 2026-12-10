@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -234,6 +234,8 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         if any(character in value for character in ("$", "`", ";", "|", "&", ">", "<", "\n", "\r")):
             raise ValueError(f"shell-unsafe source or filelist path: {value!r}")
         candidate = Path(value)
+        if os.name == "nt" and candidate.anchor and not candidate.is_absolute():
+            raise ValueError(f"ambiguous Windows source or filelist path: {value!r}")
         if not candidate.is_absolute():
             candidate = base / candidate
             if not candidate.exists() and (root / value).exists():
@@ -248,10 +250,16 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         filelists.add(path)
         lines = [line for line in path.read_text().splitlines()
                  if not line.lstrip().startswith(("//", "#"))]
+        if os.name == "nt" and any("\\" in line for line in lines):
+            # POSIX shlex removes unquoted backslashes, possibly binding a
+            # different existing file from the one a Windows tool reads.
+            raise ValueError("Windows evidence filelists require forward slashes; quote paths with spaces")
         tokens = shlex.split("\n".join(lines), comments=True)
         index = 0
         while index < len(tokens):
             token = tokens[index]
+            if token in ("-f", "-F", "-I", "-y", "-v") and index + 1 == len(tokens):
+                raise ValueError(f"missing path after {token} in {path}")
             if token in ("-f", "-F"):
                 index += 1
                 read_list(resolve(tokens[index], path.parent))
@@ -720,6 +728,30 @@ def runner_files(root: Path, argv: list[str], remote_host: str | None, remote_ro
     return [project_runner_file(root, Path(executable))]
 
 
+def windows_runner_binding(root: Path, argv: list[str], env: dict) -> tuple[list[str], list[str]]:
+    """Bind the literal local executable and an identifiable project runner.
+
+    Execute the absolute resolved executable, not another PATH lookup.
+    Project runner paths retain the selected spelling for later validation.
+    """
+    from rat_windows_process import resolve_executable
+
+    executable = resolve_executable(argv[0], root, env)
+    name = executable.stem.lower()
+    if name == "python" or re.fullmatch(r"python[0-9]+(?:\.[0-9]+)?", name):
+        script = interpreter_script(name, argv[1:])
+        if script.suffix.lower() != ".py" or (script.anchor and not script.is_absolute()):
+            raise ValueError(f"Windows Python must run an identifiable .py project script; {RUNNER_HINT}")
+        files = [project_runner_file(root, script)]
+    elif name in NOT_RUNNERS or name in INTERPRETERS or name in {
+        "cmd", "powershell", "pwsh", "py", "pythonw", "wsl", "make", "gmake", "ssh", "docker",
+    }:
+        raise ValueError(f"unsupported Windows verification launcher: {name}; {RUNNER_HINT}")
+    else:
+        files = [project_runner_file(root, executable)]
+    return [str(executable), *argv[1:]], files
+
+
 def case_source_names(record: dict, paths) -> frozenset[str]:
     # Older make records can hold a filesystem alias. Compare their current
     # spelling only after checking the original paths and content hashes.
@@ -733,6 +765,15 @@ def bound_runner(record: dict, sources: frozenset[str]) -> bool:
     if record.get("origin") != "verify-run":
         return True
     root = Path(record["root"]).resolve()
+    if record.get("execution_platform") == "win32":
+        executable = record.get("runner_executable")
+        argv = record.get("argv")
+        if (not isinstance(executable, str) or not executable or not isinstance(argv, list)
+                or not argv or argv[0] != executable or not Path(executable).is_absolute()
+                or str(Path(executable).resolve()) not in sources
+                or record.get("remote_host") or record.get("remote_root")
+                or not record.get("runner_files")):
+            return False
     if "runner_files" in record:
         files = record["runner_files"]
         if not isinstance(files, list) or not files:

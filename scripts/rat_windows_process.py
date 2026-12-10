@@ -1,4 +1,4 @@
-# rat-version: 1.0.1
+# rat-version: 1.0.3
 """Bounded local Windows executable execution in a private kernel Job Object."""
 
 from __future__ import annotations
@@ -127,9 +127,10 @@ def _environment(env):
                                              (values[name] for name in sorted(values))) + "\0\0")
 
 
-def _executable(command, cwd, env):
+def resolve_executable(command, cwd, env):
+    """Resolve the same literal executable for evidence binding and process creation."""
     path = Path(command)
-    if not command or "\0" in command or '"' in command or (path.drive and not path.is_absolute()):
+    if not command or "\0" in command or '"' in command or (path.anchor and not path.is_absolute()):
         raise ValueError("invalid Windows executable path")
     if path.suffix and path.suffix.lower() != ".exe":
         raise ValueError("native Windows run requires an .exe, not a shell or batch script")
@@ -169,7 +170,7 @@ def _spawn(api, job, argv, cwd, env, input_handle, output_handle):
         info.StartupInfo.hStdInput = input_handle
         info.StartupInfo.hStdOutput = info.StartupInfo.hStdError = output_handle
         info.lpAttributeList = C.cast(attributes, C.c_void_p)
-        executable = _executable(argv[0], cwd, env)
+        executable = resolve_executable(argv[0], cwd, env)
         if any("\0" in arg for arg in argv):
             raise ValueError("NUL in Windows executable arguments")
         command = C.create_unicode_buffer(subprocess.list2cmdline([str(executable), *argv[1:]]))
