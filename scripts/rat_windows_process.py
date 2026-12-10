@@ -1,4 +1,4 @@
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 """Bounded local Windows executable execution in a private kernel Job Object."""
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ def _environment(env):
 def resolve_executable(command, cwd, env):
     """Resolve the same literal executable for evidence binding and process creation."""
     path = Path(command)
-    if not command or "\0" in command or '"' in command or (path.drive and not path.is_absolute()):
+    if not command or "\0" in command or '"' in command or (path.anchor and not path.is_absolute()):
         raise ValueError("invalid Windows executable path")
     if path.suffix and path.suffix.lower() != ".exe":
         raise ValueError("native Windows run requires an .exe, not a shell or batch script")

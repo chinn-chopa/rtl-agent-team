@@ -22,8 +22,8 @@
       "sha256": "2209f27b8be83e31fc996f8a4df6e38336118ef5aba0b2c188aab46f6f2236a2"
     },
     "scripts/rat_windows_process.py": {
-      "version": "1.0.2",
-      "sha256": "17aa1f9b5e054ce035c961de99bae132144cd4fde89a62f8128a5a3503c5b447"
+      "version": "1.0.3",
+      "sha256": "32d68dc2d46ef0df49878bf1d0eef13229bfaa9c544204171cd9f199be01b4f7"
     },
     "scripts/regression_evidence.py": {
       "version": "1.0.1",

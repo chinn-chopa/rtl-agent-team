@@ -228,3 +228,18 @@ def test_unbound_or_unsupported_runner_refused(project, launcher):
     assert result.returncode == 2, result.stdout + result.stderr
     assert not (project / "launched").exists()
     assert not index(project).exists()
+
+
+@pytest.mark.parametrize("spelling", ["root-relative", "drive-relative"])
+def test_ambiguous_executable_path_is_refused(project, spelling):
+    runner = script(project, "from pathlib import Path\nPath('launched').touch()\nprint('RAT_SIM_PASS')\n")
+    executable = Path(sys.executable).resolve()
+    if spelling == "root-relative":
+        command = str(executable)[len(executable.drive):]
+    else:
+        command = executable.drive + executable.name
+    result = verify(project, command, runner)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "invalid Windows executable path" in result.stderr
+    assert not (project / "launched").exists()
+    assert not index(project).exists()
