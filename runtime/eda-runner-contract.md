@@ -213,12 +213,9 @@ A lock file is never replaced or deleted while participants may own it.
 Install/update the required helper before its dependent project templates;
 a different, unrecognized project copy must be reviewed, not silently used.
 
-This slice does not port experiment directory ownership, tool streaming,
-process tree cleanup or shell wrapper execution. On native Windows, EDA
-execution and experiment ownership operations fail explicitly before launching
-a tool or mutating an experiment. Local evidence commands may record a
-completed externally executed run, but synthetic tests are not native EDA
-or hook acceptance.
+Regular-file portability does not imply support for experiment ownership
+or shell wrappers. Local evidence commands may record a completed externally
+executed run, but synthetic tests are not native EDA or hook acceptance.
 
 ### Windows pending-run identity
 
@@ -234,5 +231,41 @@ Windows liveness check.
 
 This is a point-in-time liveness observation, not process ownership or
 verification success. Pending runs do not clear tracked RTL or publish
-PASS. Native EDA execution, process-tree cleanup and experiment directory
-ownership are still unsupported until their separate portability slices.
+PASS.
+
+### Native Windows local executable execution
+
+The native Windows local/auto backend accepts literal executable arguments
+(`eda_runner.py run --root <project> -- <program.exe> ...`). It consumes
+configured executable and license-wait arguments and the inherited environment.
+Only a resolved .exe is launched, with the explicit application name, Unicode
+environment and Windows argv quoting. Input is noninteractive (NUL).
+Shell command strings, .cmd/.bat, shell environment setup, context shims,
+experiment dispatch/cleanup, Docker, SSH/LSF and verify-run remain unsupported
+on native Windows. There is no Docker fallback on Windows.
+
+A private noninheritable Job Object with KILL_ON_JOB_CLOSE is assigned at
+CreateProcessW via PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 or later).
+The child inherits only its NUL input and merged output pipe, never the job
+handle. A failed job assignment or incompatible host job policy fails
+before target execution; there is no uncontained retry. Normal CreateProcess
+descendants remain in the job; externally brokered services or remote
+scheduler jobs are outside this contract.
+
+One reader drains available output bytes without waiting for a newline.
+The complete log is authoritative. A bounded, best-effort stdout mirror
+does not block the monitor if the external consumer stops reading. The
+receipt's `console_complete` is false if stdout could not be fully delivered;
+the short-lived CLI may discard the remaining mirror on exit, never the log.
+As with the POSIX runner, a blocked or failing log filesystem is outside
+hard real-time guarantees. A new execution invalidates a prior receipt before
+opening its log, so a failed launch cannot reuse old success evidence.
+The wall timeout remains active during output and after the root exits;
+an optional stall timeout measures lack of output. The runner waits for
+the job to have no active processes before returning the root exit code.
+On timeout/stall/interruption, terminate the job, confirm its active count
+reaches zero within a bounded cleanup window, and preserve the log and
+result receipt (124/TIMEOUT, 125/STALL, 130/INTERRUPTED). An unconfirmed
+cleanup is an execution error, not success. Abrupt runner termination
+closes its last job handle and the kernel terminates remaining members.
+An ordinary tool exit is transport evidence, not a functional PASS.

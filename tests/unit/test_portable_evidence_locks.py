@@ -193,9 +193,9 @@ def test_windows_legacy_pending_and_runner_are_fail_closed(tmp_path):
     assert pending.returncode == 1
     (tmp_path / "rat_config.json").write_text('{"execution":{"backend":"local"}}')
     sentinel = tmp_path / "unexpected-execution"
-    command = cli(RUNNER, "run", "--root", tmp_path, "--", sys.executable, "-c",
-                  f"from pathlib import Path; Path({str(sentinel)!r}).touch()")
+    command = cli(RUNNER, "run", "--root", tmp_path, "--shell-command",
+                  subprocess.list2cmdline([sys.executable, "-c", f"from pathlib import Path; Path({str(sentinel)!r}).touch()"]))
     result = subprocess.run(command, capture_output=True, text=True, timeout=15)
     assert result.returncode == 2
-    assert "native Windows EDA execution" in result.stderr
+    assert "native Windows run supports only local executable arguments" in result.stderr
     assert not sentinel.exists()

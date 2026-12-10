@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.2
+# rat-version: 1.0.4
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -75,9 +75,34 @@ def require_posix_execution() -> None:
         raise ValueError("native Windows EDA execution and experiment ownership are not supported yet")
 
 
+def _execution_result(argv, root, log, status, termination, started, *, console_complete=None):
+    record = {
+        "schema_version": 1, "argv": argv, "host": socket.gethostname(),
+        "project_root": str(root), "exit_code": status, "termination": termination,
+        "elapsed_seconds": time.monotonic() - started, "log": str(log),
+    }
+    if console_complete is not None:
+        record["console_complete"] = console_complete
+    atomic_json(log.with_suffix(log.suffix + ".result.json"), record)
+    return status
+
+
 def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float = 0,
             cwd: Path | None = None, env: dict | None = None) -> int:
-    require_posix_execution()
+    if os.name == "nt":
+        from rat_windows_process import execute_windows
+
+        started = time.monotonic()
+        log.parent.mkdir(parents=True, exist_ok=True)
+        # A failed launch must not leave a previous successful result beside
+        # a truncated or replaced log. Keep the existing symlink refusal.
+        receipt = log.with_suffix(log.suffix + ".result.json")
+        if receipt.is_symlink():
+            raise ValueError(f"refusing symlink execution result: {receipt}")
+        receipt.unlink(missing_ok=True)
+        status, termination, console_complete = execute_windows(argv, log, timeout, stall, cwd, env)
+        return _execution_result(argv, root, log, status, termination, started,
+                                 console_complete=console_complete)
     if timeout <= 0 or stall < 0:
         raise ValueError("timeout must be positive; stall timeout must be nonnegative")
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -176,12 +201,7 @@ def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float
         status = 125
     elif status < 0:
         status = 128 - status
-    atomic_json(log.with_suffix(log.suffix + ".result.json"), {
-        "schema_version": 1, "argv": argv, "host": socket.gethostname(),
-        "project_root": str(root), "exit_code": status, "termination": termination,
-        "elapsed_seconds": time.monotonic() - started, "log": str(log),
-    })
-    return status
+    return _execution_result(argv, root, log, status, termination, started)
 
 
 # 124: execute() hit its time limit. 255: ssh lost the connection. 129/130/143: this
@@ -356,9 +376,12 @@ def capabilities(args, config: dict) -> int:
 
 
 def run(args, root: Path, config: dict) -> int:
-    require_posix_execution()
     settings = config.get("execution", {})
     selected = backend(config)
+    if os.name == "nt" and (selected not in ("auto", "local") or args.shell_command is not None
+                            or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_EXPERIMENT_ID")
+                            or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
+        raise ValueError("native Windows run supports only local executable arguments without shell, context or experiment")
     if selected in ("ssh", "lsf"):
         raise ValueError("remote execution requires dispatching the whole wrapper")
     if args.shell_command:
@@ -369,6 +392,8 @@ def run(args, root: Path, config: dict) -> int:
             raise ValueError("missing tool command")
         tool, *rest_args = args.argv
     resolved, entry = tool_configuration(config, tool)
+    if os.name == "nt" and entry.get("env_source"):
+        raise ValueError("native Windows run does not support shell environment setup yet")
     context = os.environ.get("RAT_CONTEXT_TOOL")
     shims = None
     if context:
@@ -411,7 +436,7 @@ def run(args, root: Path, config: dict) -> int:
         else:
             raise ValueError(f"unsupported environment shell: {shell}")
     missing = not (Path(resolved).is_file() if "/" in resolved else shutil.which(resolved))
-    if selected == "docker" or (selected == "auto" and missing and not source):
+    if os.name != "nt" and (selected == "docker" or (selected == "auto" and missing and not source)):
         cwd = Path.cwd().resolve()
         if not cwd.is_relative_to(root):
             raise ValueError("Docker working directory must be inside the project")
@@ -892,7 +917,7 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
     }
     atomic_json(library / "dispatch-config.json", remote_config)
     helper_root = Path(__file__).parent
-    for name in ("eda_runner.py", "verify_evidence.py", "rat_file_lock.py", "regression_evidence.py",
+    for name in ("eda_runner.py", "verify_evidence.py", "rat_file_lock.py", "rat_windows_process.py", "regression_evidence.py",
                  "eda_setup.py", "merge_coverpoint_logs.py"):
         shutil.copy2(helper_root / name, library / name)
     selector = helper_root / "python-util.sh"

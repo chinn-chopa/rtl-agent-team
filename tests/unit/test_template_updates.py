@@ -21,7 +21,7 @@ def installation(tmp_path):
     (plugin / memory_models).mkdir(parents=True)
     for filename in ("spreg.sv", "tpreg.sv", "dpreg.sv"):
         shutil.copy2(REPO_ROOT / memory_models / filename, plugin / memory_models / filename)
-    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/rat_file_lock.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-func-verify/scripts/run_regression.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
+    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/rat_file_lock.py", "scripts/rat_windows_process.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-func-verify/scripts/run_regression.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
         target = plugin / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / relative, target)
@@ -182,12 +182,15 @@ def test_shared_lock_is_installed_before_managed_helper_upgrade(installation):
     install()
     helper = workspace / "lib/rat_file_lock.py"
     assert helper.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()
+    windows_helper = workspace / "lib/rat_windows_process.py"
+    assert windows_helper.read_bytes() == (plugin / "scripts/rat_windows_process.py").read_bytes()
+    windows_helper.unlink()
     helper.unlink()
     manifest = workspace / ".rat/template-hashes.tsv"
     rows = []
     for line in manifest.read_text().splitlines():
         relative, digest, version = line.split("\t")
-        if relative == "lib/rat_file_lock.py":
+        if relative in ("lib/rat_file_lock.py", "lib/rat_windows_process.py"):
             continue
         if relative in ("lib/eda_runner.py", "lib/verify_evidence.py"):
             previous = "1.0.1" if relative.endswith("eda_runner.py") else "1.0.2"
@@ -203,16 +206,18 @@ def test_shared_lock_is_installed_before_managed_helper_upgrade(installation):
     assert snapshot(workspace) == before
     install("--update")
     assert helper.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()
-    for name in ("verify_evidence.py", "eda_runner.py"):
+    for name in ("verify_evidence.py", "eda_runner.py", "rat_windows_process.py"):
         target = workspace / "lib" / name
         assert target.read_bytes() == (plugin / "scripts" / name).read_bytes()
-        subprocess.run([sys.executable, str(target), "--help"], cwd=workspace, check=True,
-                       capture_output=True, text=True)
+        if name != "rat_windows_process.py":
+            subprocess.run([sys.executable, str(target), "--help"], cwd=workspace, check=True,
+                           capture_output=True, text=True)
 
 
-def test_unknown_lock_helper_is_not_used_by_new_templates(installation):
+@pytest.mark.parametrize("helper_name", ["rat_file_lock.py", "rat_windows_process.py"])
+def test_unknown_helper_is_not_used_by_new_templates(installation, helper_name):
     plugin, workspace, install = installation
-    helper = workspace / "lib/rat_file_lock.py"
+    helper = workspace / "lib" / helper_name
     helper.parent.mkdir()
     original = b"# user-owned file\n"
     helper.write_bytes(original)
@@ -222,5 +227,5 @@ def test_unknown_lock_helper_is_not_used_by_new_templates(installation):
     assert helper.read_bytes() == original
     assert not (workspace / "lib/verify_evidence.py").exists()
     assert not (workspace / "lib/eda_runner.py").exists()
-    candidate = workspace / ".rat/template-updates/lib/rat_file_lock.py"
-    assert candidate.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()
+    candidate = workspace / ".rat/template-updates/lib" / helper_name
+    assert candidate.read_bytes() == (plugin / "scripts" / helper_name).read_bytes()
