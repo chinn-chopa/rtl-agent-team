@@ -34,6 +34,16 @@ jobs:
           bash --version | head -1
           rsync --version | head -1
           python -m pytest tests/unit/ -x -q
+  test-windows-file-lock:
+    # First native Windows slice; the complete EDA/shell suite is not portable yet.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install "pytest>=7.0"
+      - run: python -m pytest -q tests/unit/test_rat_file_lock.py
   shellcheck:
     runs-on: ubuntu-latest
     steps:
