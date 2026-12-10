@@ -28,6 +28,8 @@ if args[:1] == ["exec"]:
 with Path(os.environ["FAKE_CALLS"]).open("a") as log:
     print(json.dumps(record), file=log)
 if args == ["debug", "models"]:
+    if os.environ.get("FAKE_CATALOG_EXIT"):
+        sys.exit(int(os.environ["FAKE_CATALOG_EXIT"]))
     print(json.dumps({"models": [{"slug": "fixture-sol", "priority": 0},
                                  {"slug": "fixture-astra", "priority": 0}]}))
 elif args[:1] == ["exec"]:
@@ -44,6 +46,7 @@ else:
     monkeypatch.setenv("FAKE_CALLS", str(root / "calls.jsonl"))
     monkeypatch.setenv("FAKE_RESPONSE", json.dumps(APPROVAL))
     monkeypatch.delenv("FAKE_EXIT", raising=False)
+    monkeypatch.delenv("FAKE_CATALOG_EXIT", raising=False)
     monkeypatch.delenv("TMUX", raising=False)
     return root
 
@@ -141,7 +144,7 @@ def test_functional_and_silicon_reviews_have_independent_results(project, monkey
 
 
 @pytest.mark.parametrize(("failure", "expected_runs"), [
-    ("command error", 1), ("bad JSON", 1), ("bad verdict", 1), ("bad finding", 1),
+    ("catalog error", 0), ("command error", 1), ("bad JSON", 1), ("bad verdict", 1), ("bad finding", 1),
     ("missing prompt", 0), ("empty prompt", 0),
 ])
 def test_failed_review_does_not_retry_or_leave_completion_marker(project, monkeypatch, failure, expected_runs):
@@ -149,7 +152,9 @@ def test_failed_review_does_not_retry_or_leave_completion_marker(project, monkey
     marker = project / ".rat" / "state" / "cross-review-phase-5b-done"
     marker.parent.mkdir()
     marker.touch()
-    if failure == "command error":
+    if failure == "catalog error":
+        monkeypatch.setenv("FAKE_CATALOG_EXIT", "7")
+    elif failure == "command error":
         monkeypatch.setenv("FAKE_EXIT", "7")
     elif failure == "bad JSON":
         monkeypatch.setenv("FAKE_RESPONSE", "{")

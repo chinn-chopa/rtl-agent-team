@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print a native model ID for a RAT delegation, or nothing to inherit the session."""
+"""Print a native model ID, nothing to inherit, or fail on a catalog error."""
 import argparse
 import json
 from pathlib import Path
@@ -34,17 +34,17 @@ def catalog_output(host):
     try:
         return subprocess.run(command, check=True, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=8).stdout
-    except (OSError, UnicodeError, subprocess.SubprocessError):
-        return ""
+    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+        raise ValueError(f"Unable to read {host} model catalog ({type(error).__name__})") from error
 
 
 def codex_model(catalog, family):
     try:
         models = json.loads(catalog)["models"]
-    except (KeyError, ValueError, TypeError):
-        return ""
+    except (KeyError, ValueError, TypeError) as error:
+        raise ValueError("Invalid Codex model catalog: expected a models list") from error
     if not isinstance(models, list):
-        return ""
+        raise ValueError("Invalid Codex model catalog: expected a models list")
     candidates = [
         item for item in models if isinstance(item, dict)
         and isinstance(item.get("slug"), str) and item["slug"].endswith("-" + family)
@@ -101,19 +101,18 @@ def main():
     source.add_argument("--agent", help="RAT agent name")
     parser.add_argument("--model", help="Explicit user-selected native model for this operation")
     args = parser.parse_args()
-    if args.model:
-        selected = args.model
-        if args.host == "codex" and selected in {family for _, family in TIERS.values()}:
-            selected = codex_model(catalog_output("codex"), args.model)
-            if not selected:
-                parser.error(f"No available Codex model for the requested family {args.model!r}")
-        print(selected)
-        return
     try:
-        tier = args.tier or agent_tier(args.agent)
+        if args.model:
+            model = args.model
+            if args.host == "codex" and model in {family for _, family in TIERS.values()}:
+                model = codex_model(catalog_output("codex"), args.model)
+                if not model:
+                    parser.error(f"No available Codex model for the requested family {args.model!r}")
+        else:
+            tier = args.tier or agent_tier(args.agent)
+            model = resolve(args.host, tier)
     except ValueError as error:
         parser.error(str(error))
-    model = resolve(args.host, tier)
     if model:
         print(model)
 

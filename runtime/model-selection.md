@@ -23,8 +23,10 @@ tier. Reuse results for the same host and tier in the session.
 | Mechanical extraction or formatting | trivial | haiku | luna | Flash or Hydrogen | fast |
 
 Supply the result to the host's native delegation tool if it accepts a model.
-An empty result or missing override capability inherits the session model. If a
-user-selected model is rejected, report that choice to the user. For an
+A successful empty result or missing override capability inherits the session
+model. A failed catalog command or invalid Codex catalog exits nonzero with a
+diagnostic; report the lookup failure rather than treating it as successful
+inheritance. If a user-selected model is rejected, report that choice to the user. For an
 automatically selected unavailable Claude Fable role, fall back to Opus once.
 If an automatic catalog selection is rejected, inherit the native session.
 Leave reasoning effort under host control.
