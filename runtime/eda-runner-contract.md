@@ -216,7 +216,23 @@ a different, unrecognized project copy must be reviewed, not silently used.
 This slice does not port experiment directory ownership, tool streaming,
 process tree cleanup or shell wrapper execution. On native Windows, EDA
 execution and experiment ownership operations fail explicitly before launching
-a tool or mutating an experiment. A pending run cannot clear verification
-requirements until native, non-destructive process identity/liveness is
-available. Local evidence commands may record a completed externally
-executed run, but synthetic tests are not native EDA or hook acceptance.
+a tool or mutating an experiment. Local evidence commands may record a
+completed externally executed run, but synthetic tests are not native EDA
+or hook acceptance.
+
+### Windows pending-run identity
+
+A pending-run record may cover its unchanged sources only while its
+recorded process identity matches a live process on the same host. On
+Windows the identity is a positive PID plus its creation FILETIME from
+`GetProcessTimes`; a process handle is opened with query-limited and
+synchronize access only. A zero-timeout `WaitForSingleObject` must report
+that the process has not exited. Access failures, invalid PIDs and old
+empty or PID-only identities cannot cover a pending run. The handle is
+closed on every acquired-handle path. Never use `os.kill(pid, 0)` as a
+Windows liveness check.
+
+This is a point-in-time liveness observation, not process ownership or
+verification success. Pending runs do not clear tracked RTL or publish
+PASS. Native EDA execution, process-tree cleanup and experiment directory
+ownership are still unsupported until their separate portability slices.

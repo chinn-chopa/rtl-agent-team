@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.3
+# rat-version: 1.0.4
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -378,11 +378,48 @@ def unchanged(sources: dict[str, str], identity: dict[str, str] | None = None) -
                                  for path, expected in sources.items())
 
 
-def process_identity(pid: int) -> str:
-    # Windows os.kill(pid, 0) is not a POSIX liveness probe. Until native
-    # read-only process identity is implemented, never attest a pending run.
-    if os.name == "nt":
+def _windows_process_identity(pid: int) -> str:
+    """Return the creation identity of a currently live process, or no identity."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    filetime_ptr = ctypes.POINTER(wintypes.FILETIME)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (filetime_ptr,) * 4
+    kernel.GetProcessTimes.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    # PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE; never PROCESS_TERMINATE.
+    handle = kernel.OpenProcess(0x1000 | 0x00100000, False, pid)
+    if not handle:
         return ""
+    try:
+        created, exited, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+        if not kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
+                                      ctypes.byref(kernel_time), ctypes.byref(user_time)):
+            return ""
+        # WAIT_TIMEOUT (258) at zero timeout means the process is still alive.
+        # Unlike GetExitCodeProcess this cannot confuse exit code 259 with life.
+        if kernel.WaitForSingleObject(handle, 0) != 258:
+            return ""
+        creation_time = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        return f"win32:{pid}:{creation_time:016x}" if creation_time else ""
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def process_identity(pid: int) -> str:
+    # Reject malformed IDs before any OS call (including DWORD truncation on Windows).
+    limit = 0xFFFFFFFF if os.name == "nt" else 0x7FFFFFFF
+    if type(pid) is not int or not 0 < pid <= limit:
+        return ""
+    if os.name == "nt":
+        return _windows_process_identity(pid)
     try:
         stat=Path(f"/proc/{pid}/stat").read_text().rsplit(") ",1)[1].split()
         return "proc:"+stat[19]
@@ -819,8 +856,6 @@ def unverified(args) -> int:
 
 def running_cover(root: Path, tracked: set[str], runs: Path) -> bool:
     """True when live runs on this host, over unchanged inputs, cover every tracked file."""
-    if os.name == "nt":
-        return False  # no safe native process identity yet
     covered = set()
     for path in runs.glob("*.json"):
         try:
@@ -828,10 +863,11 @@ def running_cover(root: Path, tracked: set[str], runs: Path) -> bool:
             if (record["verdict"] != "RUNNING" or record.get("compile_only")
                     or record.get("host") != socket.gethostname()
                     or not record.get("runner_identity")
-                    or process_identity(record["runner_pid"]) != record["runner_identity"]
-                    or not unchanged(record["sources"], record.get("source_identity"))):
+                    or not unchanged(record["sources"], record.get("source_identity"))
+                    or process_identity(record["runner_pid"]) != record["runner_identity"]):
                 continue
-            os.kill(record["runner_pid"], 0)
+            if os.name != "nt":
+                os.kill(record["runner_pid"], 0)
             covered.update(record["sources"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
