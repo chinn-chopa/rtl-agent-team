@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import base64
 from contextlib import ExitStack
-import fcntl
 import functools
 import json
 import os
@@ -25,6 +24,11 @@ import tempfile
 import time
 import uuid
 
+# Directory ownership still uses POSIX flock; regular evidence files do not.
+if os.name != "nt":
+    import fcntl
+
+from rat_file_lock import locked_file
 from verify_evidence import (atomic_json, classify, digest, unchanged, pre_init_state_root, process_identity,
                              runtime_state_root, source_paths, state_within_bounds)
 
@@ -66,8 +70,14 @@ def tool_configuration(config: dict, tool: str, category_override: str | None = 
     return tool, {}
 
 
+def require_posix_execution() -> None:
+    if os.name == "nt":
+        raise ValueError("native Windows EDA execution and experiment ownership are not supported yet")
+
+
 def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float = 0,
             cwd: Path | None = None, env: dict | None = None) -> int:
+    require_posix_execution()
     if timeout <= 0 or stall < 0:
         raise ValueError("timeout must be positive; stall timeout must be nonnegative")
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -346,6 +356,7 @@ def capabilities(args, config: dict) -> int:
 
 
 def run(args, root: Path, config: dict) -> int:
+    require_posix_execution()
     settings = config.get("execution", {})
     selected = backend(config)
     if selected in ("ssh", "lsf"):
@@ -669,9 +680,7 @@ def import_remote_evidence(path: Path, root: Path, workspace: str, since: float,
     if not state_within_bounds(root, index.parent):
         raise ValueError("local evidence directory escapes project")
     index.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(index.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "w") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
+    with locked_file(index.with_suffix(".lock")):
         current = json.loads(index.read_text()) if index.is_file() else {"schema_version": 1, "runs": []}
         known = {record["run_id"] for record in current["runs"]}
         current["runs"].extend(record for record in records if record["run_id"] not in known)
@@ -715,6 +724,7 @@ def require_project_root(root: Path) -> None:
 
 
 def dispatch(args, root: Path, config: dict) -> int:
+    require_posix_execution()
     require_project_root(root)
     mode = config.get("execution", {}).get("results", "experiment")
     if mode not in RESULT_MODES:
@@ -882,7 +892,8 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
     }
     atomic_json(library / "dispatch-config.json", remote_config)
     helper_root = Path(__file__).parent
-    for name in ("eda_runner.py", "verify_evidence.py", "regression_evidence.py", "eda_setup.py", "merge_coverpoint_logs.py"):
+    for name in ("eda_runner.py", "verify_evidence.py", "rat_file_lock.py", "regression_evidence.py",
+                 "eda_setup.py", "merge_coverpoint_logs.py"):
         shutil.copy2(helper_root / name, library / name)
     selector = helper_root / "python-util.sh"
     if not selector.is_file():
@@ -1044,6 +1055,7 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
 
 def locked_experiments(root: Path) -> list[str]:
     """IDs a dispatcher still has locked. The lock is held until the result fetch returns."""
+    require_posix_execution()
     parent = root / "experiment"
     if not parent.is_dir():
         return []
@@ -1068,6 +1080,7 @@ def locked_experiments(root: Path) -> list[str]:
 
 def clean(args, root: Path, config: dict) -> int:
     """Remove experiment folders on the execution host, and locally with --local, when the user asks."""
+    require_posix_execution()
     names = args.experiment or []
     if not names and not args.all:
         raise ValueError("name experiments with --experiment or pass --all")
@@ -1131,6 +1144,7 @@ def clean(args, root: Path, config: dict) -> int:
 
 def fetch(args, root: Path, config: dict) -> int:
     """Pull named results of an earlier remote run into experiment/<id>/, never elsewhere."""
+    require_posix_execution()
     name = args.experiment
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
         raise ValueError("invalid experiment ID")
@@ -1226,6 +1240,7 @@ def change_stamp(path: Path) -> int | None:
 
 def verify_run(args, root: Path, config: dict) -> int:
     """Run a project's own runner unchanged and record evidence bound to its inputs."""
+    require_posix_execution()
     from verify_evidence import begin_record, finish, runner_files  # an older project helper must not break other commands
 
     if not args.argv:
@@ -1383,6 +1398,9 @@ def main() -> int:
     remote.add_argument("--wrapper", required=True)
     remote.add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if os.name == "nt" and args.command in ("prune-sent", "experiment-output"):
+        print("EDA execution error: native Windows experiment ownership is not supported yet", file=sys.stderr)
+        return 2
     if args.command == "prune-sent":
         removed = prune_sent(Path(args.workspace), Path(args.list))
         print(f"removed {len(removed)} file(s) deleted since the last run")

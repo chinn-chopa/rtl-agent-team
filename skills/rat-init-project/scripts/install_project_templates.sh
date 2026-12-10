@@ -170,6 +170,7 @@ install_script_if_missing() {
   local src="$1"
   local dst="$2"
   local mode="${3:-755}"
+  local require_current="${4:-0}"
   local relative="${dst#"$WORKSPACE/"}"
   local src_ver src_hash dst_hash trusted_hash
 
@@ -215,6 +216,10 @@ install_script_if_missing() {
         echo "REVIEW $relative (existing file preserved)"
         PENDING=$((PENDING + 1))
       fi
+    fi
+    if [[ "$require_current" -eq 1 ]]; then
+      echo "ERROR: required helper differs: $relative (review before installing dependent templates)" >&2
+      return 1
     fi
     [[ -z "$trusted_hash" ]] || _record_hash "$relative" "$trusted_hash" "$(_extract_rat_version "$dst")"
     SKIPPED=$((SKIPPED + 1))
@@ -296,6 +301,10 @@ install_starter_if_empty() {
 
 _validate_destination "$MANIFEST"
 install_starter_if_empty
+
+# Install the shared dependency first. Never update a dependent script against
+# an unrecognized same-named project file.
+install_script_if_missing "$PLUGIN_ROOT/scripts/rat_file_lock.py" "$WORKSPACE/lib/rat_file_lock.py" 644 1
 
 install_script_if_missing \
   "$PLUGIN_ROOT/scripts/run_sim.sh" \

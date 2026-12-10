@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.1",
-      "sha256": "0ba640045f4d4c231115e61e8c24076c0062bbe896d65558e64d11fa03bbdced"
+      "version": "1.0.2",
+      "sha256": "e688018c27d321f230fd4f23d76d041db37b03325056463ea7ea232427826af3"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -16,6 +16,10 @@
     "scripts/merge_coverpoint_logs.py": {
       "version": "1.0.0",
       "sha256": "eca35e804062d65e0a8026dfc659d5786caf1e18320b760fdea9f744714e5ea9"
+    },
+    "scripts/rat_file_lock.py": {
+      "version": "1.0.0",
+      "sha256": "2209f27b8be83e31fc996f8a4df6e38336118ef5aba0b2c188aab46f6f2236a2"
     },
     "scripts/regression_evidence.py": {
       "version": "1.0.1",
@@ -26,8 +30,8 @@
       "sha256": "d911255f84f97f64c2f8a6cf2466441a153ba4675303bfece30a6e73ffe67a9e"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.2",
-      "sha256": "051818782b7c9e728377c1486c51c21d43f63ef42c364e3782fb99446235d809"
+      "version": "1.0.3",
+      "sha256": "983799b144a54968e9ce620c6e97304bd7e03740eea9265b8e24a28904e4d15b"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.2",

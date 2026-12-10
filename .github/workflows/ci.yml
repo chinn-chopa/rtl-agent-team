@@ -43,7 +43,7 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install "pytest>=7.0"
-      - run: python -m pytest -q tests/unit/test_rat_file_lock.py
+      - run: python -m pytest -q tests/unit/test_rat_file_lock.py tests/unit/test_portable_evidence_locks.py tests/unit/test_compute_delta.py
   shellcheck:
     runs-on: ubuntu-latest
     steps:
