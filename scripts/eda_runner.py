@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ import base64
 from contextlib import ExitStack
 import functools
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -1265,8 +1266,13 @@ def change_stamp(path: Path) -> int | None:
 
 def verify_run(args, root: Path, config: dict) -> int:
     """Run a project's own runner unchanged and record evidence bound to its inputs."""
-    require_posix_execution()
     from verify_evidence import begin_record, finish, runner_files  # an older project helper must not break other commands
+
+    native_windows = os.name == "nt"
+    if native_windows and (backend(config) not in ("auto", "local") or args.remote_host or args.remote_root
+                           or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_EXPERIMENT_ID")
+                           or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
+        raise ValueError("native Windows verify-run supports only local executable or Python project runners")
 
     if not args.argv:
         raise ValueError("verify-run needs the runner command after --")
@@ -1290,7 +1296,18 @@ def verify_run(args, root: Path, config: dict) -> int:
     stall = args.stall if args.stall is not None else float(settings.get("stall_seconds", 0))
     if timeout <= 0 or stall < 0:
         raise ValueError("timeout must be positive; stall timeout must be nonnegative")
-    dependencies = runner_files(root, args.argv, args.remote_host, args.remote_root)
+    env = {**os.environ, "RAT_PROJECT_ROOT": str(root)}
+    argv = list(args.argv)
+    if native_windows:
+        from verify_evidence import windows_runner_binding
+
+        if not math.isfinite(timeout) or not math.isfinite(stall):
+            raise ValueError("Windows verification time limits must be finite")
+        argv, project_files = windows_runner_binding(root, argv, env)
+        dependencies = list(dict.fromkeys([*project_files, argv[0]]))
+    else:
+        dependencies = runner_files(root, argv, args.remote_host, args.remote_root)
+        project_files = dependencies
     details = {}
     inputs = source_paths(root, args.source, args.filelist, details)
     remote_names = []
@@ -1311,26 +1328,56 @@ def verify_run(args, root: Path, config: dict) -> int:
     summary = None
     if args.log:
         summary = Path(args.log) if Path(args.log).is_absolute() else root / args.log
+        if native_windows:
+            requested = Path(args.log)
+            if requested.anchor and not requested.is_absolute():
+                raise ValueError("ambiguous Windows verification summary path")
+            if os.path.lexists(summary):
+                raise ValueError("Windows verify-run needs a new, nonexistent summary file; use a fresh --log path")
+            summary = summary.resolve()
+            if not summary.is_relative_to(root):
+                raise ValueError("Windows verification summary must be inside the project")
     outdir = runtime_state_root(root) / "tool-runs" / ("verify-run-" + uuid.uuid4().hex)
     snapshot = begin_record(argparse.Namespace(
-        root=str(root), outdir=str(outdir), tool=args.tool, top="", context="verify-run: " + Path(command).name,
+        root=str(root), outdir=str(outdir), tool=args.tool, top="", context="verify-run: " + Path(argv[0]).name,
         source=args.source, filelist=args.filelist, include_dir=[], dependency=dependencies,
         artifact=[], run_only=False, compile_only=False, runner_pid=os.getpid()))  # a live run keeps the gate waiting
-    before = change_stamp(summary) if summary else None
+    before = change_stamp(summary) if summary and not native_windows else None
     started = time.time()
     console = outdir / "console.log"
-    status = execute(list(args.argv), root, console, timeout, stall, cwd=root,
-                     env={**os.environ, "RAT_PROJECT_ROOT": str(root)})
     reasons = []
+    try:
+        status = execute(argv, root, console, timeout, stall, cwd=root, env=env)
+    except (OSError, ValueError, KeyboardInterrupt) as exc:
+        if not native_windows:
+            raise
+        # The Windows adapter closes its private job on exceptional exit.
+        # Finalize the RUNNING record without granting a verification PASS.
+        status = 130 if isinstance(exc, KeyboardInterrupt) else 2
+        reasons.append(f"Windows runner execution failed: {exc or type(exc).__name__}")
     runtime_log = ""
-    extra = {"origin": "verify-run", "argv": list(args.argv), **git_state(root),
-             "runner_files": [str(Path(path).relative_to(root)) for path in dependencies]}
+    extra = {"origin": "verify-run", "argv": argv, **git_state(root),
+             "runner_files": [str(Path(path).relative_to(root)) for path in project_files]}
+    if native_windows:
+        extra.update(execution_platform="win32", runner_executable=argv[0], requested_argv=list(args.argv))
+        try:
+            actual_argv, actual_files = windows_runner_binding(root, argv, env)
+            current = {str(path) for path in source_paths(root, args.source, args.filelist)}
+            current.update(str(Path(path).resolve(strict=True)) for path in [*actual_files, actual_argv[0]])
+            recorded = set(json.loads(snapshot.read_text())["sources"])
+            if actual_argv != argv or current != recorded:
+                reasons.append("Windows runner or source/filelist resolution changed during this run")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            reasons.append(f"could not rebind Windows verification inputs: {exc}")
     try:  # a failure after the run still finishes the record, so it never stays RUNNING
         if summary:
             stat = summary.stat() if summary.is_file() else None
-            if stat is None or change_stamp(summary) == before:
+            if stat is None or (not native_windows and change_stamp(summary) == before):
                 reasons.append(f"the runner did not write {args.log} during this run")
-            elif stat.st_mtime < started - SUMMARY_SKEW_SECONDS:
+            elif native_windows and (summary.is_symlink() or summary.resolve() != summary
+                                     or stat.st_nlink != 1 or getattr(stat, "st_file_attributes", 0) & 0x400):
+                reasons.append(f"Windows verification summary is not a new regular file: {args.log}")
+            elif stat.st_mtime < started - (2 if native_windows else SUMMARY_SKEW_SECONDS):
                 reasons.append(f"{args.log} was written during this run but carries an older time; "
                                "it may be a copy of an earlier result")
             else:
@@ -1350,7 +1397,10 @@ def verify_run(args, root: Path, config: dict) -> int:
     except OSError as exc:
         reasons.append(f"could not check the run's results: {exc}")
     if status in (124, 125):
-        print("[verify-run] the runner hit its time limit; a remote job it started may still be running", file=sys.stderr)
+        detail = "the runner hit its time limit"
+        if not native_windows:
+            detail += "; a remote job it started may still be running"
+        print("[verify-run] " + detail, file=sys.stderr)
     for reason in reasons:
         print("[verify-run] " + reason, file=sys.stderr)
     return finish(argparse.Namespace(snapshot=str(snapshot), log=str(console), exit_code=status,

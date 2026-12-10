@@ -241,8 +241,8 @@ configured executable and license-wait arguments and the inherited environment.
 Only a resolved .exe is launched, with the explicit application name, Unicode
 environment and Windows argv quoting. Input is noninteractive (NUL).
 Shell command strings, .cmd/.bat, shell environment setup, context shims,
-experiment dispatch/cleanup, Docker, SSH/LSF and verify-run remain unsupported
-on native Windows. There is no Docker fallback on Windows.
+experiment dispatch/cleanup, Docker and SSH/LSF remain unsupported on
+native Windows. There is no Docker fallback on Windows.
 
 A private noninheritable Job Object with KILL_ON_JOB_CLOSE is assigned at
 CreateProcessW via PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 or later).
@@ -269,3 +269,36 @@ result receipt (124/TIMEOUT, 125/STALL, 130/INTERRUPTED). An unconfirmed
 cleanup is an execution error, not success. Abrupt runner termination
 closes its last job handle and the kernel terminates remaining members.
 An ordinary tool exit is transport evidence, not a functional PASS.
+
+### Native Windows project-runner verification
+
+The local/auto backend supports `verify-run` with a project-owned native
+executable or an identifiable Python `.py` project script. Use the actual
+Python executable (for example `C:/Python/python.exe -u sim/regress.py`),
+not an inline command, Python launcher, module invocation, Make or a shell.
+The same native resolver used by process creation resolves the executable
+before the snapshot. The receipt records the requested and actual argv,
+and hashes the resolved executable (including an external Python interpreter),
+the project runner, declared sources, filelists and resolved include files.
+The executable must be present in the bound source set when checking a PASS.
+Recheck the resolved input set at completion as well as the existing content
+hashes. This remains a trusted project-runner contract, not a sandbox or
+a complete trace of interpreter modules, DLLs and files opened by the runner.
+
+Use forward slashes inside Windows filelists, quoting paths with spaces.
+Backslash-bearing filelist syntax and drive-relative/root-relative ambiguous
+paths are rejected rather than parsed with POSIX escaping. Direct CLI source
+and runner paths may use ordinary absolute or relative Windows paths.
+
+For `--log`, provide a new, nonexistent summary path inside the project for
+each run; existing summaries are refused before launch and never deleted.
+Windows creation time is not POSIX change time. The resulting summary must
+be a new regular unlinked file at that path, with mtime no more than two
+seconds before the run began (local filesystem timestamp resolution).
+Keep a private copy for verification. The full console log is authoritative
+for failure signatures even if stdout mirroring was incomplete. A launch
+error finalizes the recorded run as unsuccessful; a timeout, stall, changed
+or unresolved input, missing/stale summary, or absent completion marker
+does not grant PASS. The same completion/verdict and failed-case rerun
+rules apply as on POSIX. This is native runner/evidence contract coverage;
+real EDA, native shell wrappers and hook acceptance are separate.
