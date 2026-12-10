@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.7",
-      "sha256": "ce12dfa429a3e463f5648a21f02173faf1f552f6a4e52dca1d92914876651486"
+      "version": "1.0.9",
+      "sha256": "6211c06d7d231186120bb1e281307276404bcfaaab3d37c785757951d9141c28"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -34,8 +34,8 @@
       "sha256": "a3c6de830eb4f81eb27ca49cc187ea4e0fcbacbfc255acb19437fd7022917336"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.6",
-      "sha256": "971c8587b98a1009a6d086a53abb429e510e8b91e61eb33ae8c90eef6ac4cb1b"
+      "version": "1.0.7",
+      "sha256": "2d370b88cfc4112f63b81b0f762b6164ba9b90bd69b7968635c2b8f97d71dfe8"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.2",
@@ -102,8 +102,8 @@
       "sha256": "944867e10ee9623cc0c9ae67dd0e72513bc3f67f330d6d6d9d2920565281b2b5"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
-      "version": "1.0.0",
-      "sha256": "ca068ffdb5420eca46f0abf72bd2cd05ff380cd937e7b6f262c5d2735b156b91"
+      "version": "1.0.1",
+      "sha256": "221dda49ab2294c7140f8b26efcd0f53660579ea233f00967f506215d40822e5"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
       "version": "1.0.0",
