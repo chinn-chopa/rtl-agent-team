@@ -44,11 +44,14 @@ def test_grok_uses_advertised_default_and_fast_variant():
     assert resolver.grok_model("Default model: missing\n", "complex") == ""
 
 
-def test_native_fallback_and_explicit_id_without_cli(tmp_path, monkeypatch):
+def test_catalog_failure_and_explicit_id_without_cli(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     script = Path(resolver.__file__)
-    command = [sys.executable, str(script), "--host", "codex", "--agent", "rtl-architect"]
-    assert subprocess.check_output(command, text=True) == ""
+    command = [sys.executable, str(script), "--host", "codex", "--tier", "complex"]
+    failed = subprocess.run(command, capture_output=True, text=True)
+    assert failed.returncode != 0
+    assert not failed.stdout
+    assert "Unable to read codex model catalog" in failed.stderr
     assert subprocess.check_output(command + ["--model", "my-model"], text=True).strip() == "my-model"
 
 
@@ -70,5 +73,49 @@ def test_unknown_agent_and_malformed_catalog():
         resolver.agent_tier("../wrong")
     assert resolver.agent_tier("rtl-agent-team:rtl-architect") == "complex"
     assert resolver.agent_tier("eda-runner") == "straightforward"
-    assert resolver.codex_model('{"models": {}}', "sol") == ""
-    assert resolver.codex_model("unavailable", "sol") == ""
+    with pytest.raises(ValueError, match="Invalid Codex model catalog"):
+        resolver.codex_model('{"models": {}}', "sol")
+    with pytest.raises(ValueError, match="Invalid Codex model catalog"):
+        resolver.codex_model("unavailable", "sol")
+
+
+@pytest.mark.parametrize("error", [
+    FileNotFoundError("missing"),
+    subprocess.CalledProcessError(7, ["codex"]),
+    subprocess.TimeoutExpired(["codex"], 8),
+    UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid"),
+])
+@pytest.mark.parametrize("host", ["codex", "agy", "grok"])
+def test_catalog_command_failure(monkeypatch, capsys, error, host):
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(resolver.subprocess, "run", fail)
+    monkeypatch.setattr(sys, "argv", ["resolver", "--host", host, "--tier", "design"])
+    with pytest.raises(SystemExit) as exc:
+        resolver.main()
+    assert exc.value.code != 0
+    result = capsys.readouterr()
+    assert not result.out
+    assert f"Unable to read {host} model catalog" in result.err
+
+
+@pytest.mark.parametrize("catalog", ["", "not JSON", "[]", "{}", '{"models": {}}'])
+@pytest.mark.parametrize("options", [[], ["--model", "sol"]])
+def test_invalid_codex_catalog(monkeypatch, capsys, catalog, options):
+    monkeypatch.setattr(resolver, "catalog_output", lambda host: catalog)
+    monkeypatch.setattr(sys, "argv", ["resolver", "--host", "codex", "--tier", "design", *options])
+    with pytest.raises(SystemExit) as exc:
+        resolver.main()
+    assert exc.value.code != 0
+    result = capsys.readouterr()
+    assert not result.out
+    assert "Invalid Codex model catalog" in result.err
+
+
+@pytest.mark.parametrize("models", [[], [{"slug": "fixture-astra", "priority": 0}]])
+def test_valid_catalog_without_matching_model_inherits(monkeypatch, capsys, models):
+    monkeypatch.setattr(resolver, "catalog_output", lambda host: json.dumps({"models": models}))
+    monkeypatch.setattr(sys, "argv", ["resolver", "--host", "codex", "--tier", "design"])
+    resolver.main()
+    assert capsys.readouterr() == ("", "")
