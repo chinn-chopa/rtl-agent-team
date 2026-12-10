@@ -180,10 +180,12 @@ def test_ppa_timestamp_and_convergence_share_lock(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="native Windows safety boundary")
-def test_windows_pending_and_runner_are_fail_closed(tmp_path):
+def test_windows_legacy_pending_and_runner_are_fail_closed(tmp_path):
     index = fixture(tmp_path)
     snapshot, _ = begin(tmp_path, 0)
-    assert json.loads(snapshot.read_text())["runner_identity"] == ""
+    record = json.loads(snapshot.read_text())
+    record["runner_identity"] = ""  # pre-R2a records remain untrusted
+    snapshot.write_text(json.dumps(record))
     track = index.parent / "rtl-modified-files.txt"
     track.write_text("dut.sv\n")
     pending = subprocess.run(cli(EVIDENCE, "pending", "--root", tmp_path, "--track", track),
