@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.2",
-      "sha256": "e688018c27d321f230fd4f23d76d041db37b03325056463ea7ea232427826af3"
+      "version": "1.0.3",
+      "sha256": "88170657e7590fd4f2eb6016b04f627062d8af7fa20b637903c48de8e3cc4f57"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -20,6 +20,10 @@
     "scripts/rat_file_lock.py": {
       "version": "1.0.0",
       "sha256": "2209f27b8be83e31fc996f8a4df6e38336118ef5aba0b2c188aab46f6f2236a2"
+    },
+    "scripts/rat_windows_process.py": {
+      "version": "1.0.0",
+      "sha256": "fc3e8b673d55aeeb6c57b1bc6e68577b7bb124d6741ffdf1d7e740b8fef845dc"
     },
     "scripts/regression_evidence.py": {
       "version": "1.0.1",

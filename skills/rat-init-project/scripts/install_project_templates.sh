@@ -305,6 +305,7 @@ install_starter_if_empty
 # Install the shared dependency first. Never update a dependent script against
 # an unrecognized same-named project file.
 install_script_if_missing "$PLUGIN_ROOT/scripts/rat_file_lock.py" "$WORKSPACE/lib/rat_file_lock.py" 644 1
+install_script_if_missing "$PLUGIN_ROOT/scripts/rat_windows_process.py" "$WORKSPACE/lib/rat_windows_process.py" 644 1
 
 install_script_if_missing \
   "$PLUGIN_ROOT/scripts/run_sim.sh" \
