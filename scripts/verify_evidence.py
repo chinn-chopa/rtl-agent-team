@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -18,6 +17,8 @@ import sys
 import tempfile
 import time
 import uuid
+
+from rat_file_lock import locked_file
 
 
 PASS_PATTERN = r"(?im)^\s*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
@@ -378,6 +379,10 @@ def unchanged(sources: dict[str, str], identity: dict[str, str] | None = None) -
 
 
 def process_identity(pid: int) -> str:
+    # Windows os.kill(pid, 0) is not a POSIX liveness probe. Until native
+    # read-only process identity is implemented, never attest a pending run.
+    if os.name == "nt":
+        return ""
     try:
         stat=Path(f"/proc/{pid}/stat").read_text().rsplit(") ",1)[1].split()
         return "proc:"+stat[19]
@@ -514,16 +519,13 @@ def finish(args) -> int:
             print(f"[run_sim] {exc}", file=sys.stderr)
             if verdict in ("PASS", "COMPILED"):
                 record["verdict"] = verdict = "INCONCLUSIVE"
-    atomic_json(target, record)
-    if verdict in ("PASS", "COMPILED"):
-        atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
     index = Path(record["state_dir"]) / "verify-evidence.json"
-    lock = index.with_suffix(".lock")
-    descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "w") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
+    with locked_file(index.with_suffix(".lock")):
         data: dict = json.loads(index.read_text()) if index.is_file() else {"schema_version": 1, "runs": []}
         data["runs"].append(record)
+        atomic_json(target, record)
+        if verdict in ("PASS", "COMPILED"):
+            atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
         atomic_json(index, data)
     print(f"[{getattr(args, 'label', 'run_sim')}] verdict={verdict}; evidence={target}")
     return args.exit_code if args.exit_code else (0 if verdict in ("PASS", "COMPILED") else 3)
@@ -817,6 +819,8 @@ def unverified(args) -> int:
 
 def running_cover(root: Path, tracked: set[str], runs: Path) -> bool:
     """True when live runs on this host, over unchanged inputs, cover every tracked file."""
+    if os.name == "nt":
+        return False  # no safe native process identity yet
     covered = set()
     for path in runs.glob("*.json"):
         try:

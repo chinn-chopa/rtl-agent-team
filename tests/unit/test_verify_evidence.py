@@ -11,6 +11,7 @@ import pytest
 
 from tests.conftest import HOOKS_DIR, REPO_ROOT, run_hook
 
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 SPEC = importlib.util.spec_from_file_location("verify_evidence", REPO_ROOT / "scripts/verify_evidence.py")
 evidence = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(evidence)

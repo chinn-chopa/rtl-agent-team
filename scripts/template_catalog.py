@@ -35,7 +35,7 @@ def version_newer(candidate,installed):
 
 def current():
     folder=ROOT/'skills/rat-init-project/templates'
-    files=[ROOT/'scripts'/name for name in ('run_sim.sh','verify_evidence.py','eda_runner.py','regression_evidence.py','eda_setup.py','merge_coverpoint_logs.py')]
+    files=[ROOT/'scripts'/name for name in ('run_sim.sh','verify_evidence.py','eda_runner.py','rat_file_lock.py','regression_evidence.py','eda_setup.py','merge_coverpoint_logs.py')]
     files += [ROOT/'hooks/lib/python-util.sh',ROOT/'skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh']
     files.append(ROOT/'skills/rtl-p5s-func-verify/scripts/run_regression.sh')
     files += [folder/name for name in ('Makefile','experiment.gitignore','lib/tool-runner.sh','run_cdc.sh','run_lint.sh','run_syn.sh','run_formality.sh','run_conformal.sh')]

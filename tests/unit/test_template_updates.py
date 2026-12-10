@@ -1,5 +1,6 @@
 """Exercise template lifecycle without overwriting user edits or dry-run targets."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -20,7 +21,7 @@ def installation(tmp_path):
     (plugin / memory_models).mkdir(parents=True)
     for filename in ("spreg.sv", "tpreg.sv", "dpreg.sv"):
         shutil.copy2(REPO_ROOT / memory_models / filename, plugin / memory_models / filename)
-    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-func-verify/scripts/run_regression.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
+    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/rat_file_lock.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-func-verify/scripts/run_regression.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
         target = plugin / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / relative, target)
@@ -174,3 +175,52 @@ def test_installer_does_not_follow_workspace_escape(installation, tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         install()
     assert list(outside.iterdir()) == []
+
+
+def test_shared_lock_is_installed_before_managed_helper_upgrade(installation):
+    plugin, workspace, install = installation
+    install()
+    helper = workspace / "lib/rat_file_lock.py"
+    assert helper.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()
+    helper.unlink()
+    manifest = workspace / ".rat/template-hashes.tsv"
+    rows = []
+    for line in manifest.read_text().splitlines():
+        relative, digest, version = line.split("\t")
+        if relative == "lib/rat_file_lock.py":
+            continue
+        if relative in ("lib/eda_runner.py", "lib/verify_evidence.py"):
+            previous = "1.0.1" if relative.endswith("eda_runner.py") else "1.0.2"
+            target = workspace / relative
+            target.write_bytes(target.read_bytes().replace(
+                f"rat-version: {version}".encode(), f"rat-version: {previous}".encode(), 1))
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            version = previous
+        rows.append("\t".join((relative, digest, version)))
+    manifest.write_text("\n".join(rows) + "\n")
+    before = snapshot(workspace)
+    install("--update", "--dry-run")
+    assert snapshot(workspace) == before
+    install("--update")
+    assert helper.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()
+    for name in ("verify_evidence.py", "eda_runner.py"):
+        target = workspace / "lib" / name
+        assert target.read_bytes() == (plugin / "scripts" / name).read_bytes()
+        subprocess.run([sys.executable, str(target), "--help"], cwd=workspace, check=True,
+                       capture_output=True, text=True)
+
+
+def test_unknown_lock_helper_is_not_used_by_new_templates(installation):
+    plugin, workspace, install = installation
+    helper = workspace / "lib/rat_file_lock.py"
+    helper.parent.mkdir()
+    original = b"# user-owned file\n"
+    helper.write_bytes(original)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        install("--update")
+    assert "required helper differs" in error.value.stderr
+    assert helper.read_bytes() == original
+    assert not (workspace / "lib/verify_evidence.py").exists()
+    assert not (workspace / "lib/eda_runner.py").exists()
+    candidate = workspace / ".rat/template-updates/lib/rat_file_lock.py"
+    assert candidate.read_bytes() == (plugin / "scripts/rat_file_lock.py").read_bytes()

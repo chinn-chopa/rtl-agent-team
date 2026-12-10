@@ -1,3 +1,4 @@
+# rat-version: 1.0.0
 """Exclusive kernel locks for dedicated, long-lived regular lock files."""
 
 from contextlib import contextmanager
@@ -51,3 +52,37 @@ def exclusive_file_lock(stream, *, blocking=True):
         yield
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def _regular_lock_stat(path):
+    info = os.lstat(path)
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or reparse:
+        raise ValueError(f"refusing nonregular, linked or reparse-point lock file: {path}")
+    return info
+
+
+@contextmanager
+def locked_file(path, *, blocking=True):
+    """Open and lock the existing persistent path without truncation.
+
+    Preserve O_NOFOLLOW on POSIX. Validate the final path against the open
+    descriptor before and after acquisition, including Windows reparse points.
+    As for exclusive_file_lock, no participant may replace or unlink the lock.
+    """
+    try:
+        _regular_lock_stat(path)
+    except FileNotFoundError:
+        pass
+    flags = (os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0))
+    descriptor = os.open(path, flags, 0o600)
+    with os.fdopen(descriptor, "r+b") as stream:
+        def check_identity():
+            if not os.path.samestat(os.fstat(stream.fileno()), _regular_lock_stat(path)):
+                raise ValueError(f"lock file changed while opening or acquiring: {path}")
+
+        check_identity()
+        with exclusive_file_lock(stream, blocking=blocking):
+            check_identity()
+            yield

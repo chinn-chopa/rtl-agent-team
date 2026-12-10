@@ -203,3 +203,20 @@ empty tests and cycle timeout. Real remote/commercial qualification is scoped to
 the user's site and does not establish all tool, foundry or signoff capabilities.
 Keep real hostnames, connection settings and raw qualification reports outside the
 plugin repository; public examples and fixtures use synthetic site data only.
+
+### Native Windows regular-file portability boundary
+
+The evidence index writers (local completion and remote evidence import) and
+the PPA state writers share the persistent regular-file kernel lock helper.
+POSIX retains flock on the same lock paths; Windows uses a byte-range lock.
+A lock file is never replaced or deleted while participants may own it.
+Install/update the required helper before its dependent project templates;
+a different, unrecognized project copy must be reviewed, not silently used.
+
+This slice does not port experiment directory ownership, tool streaming,
+process tree cleanup or shell wrapper execution. On native Windows, EDA
+execution and experiment ownership operations fail explicitly before launching
+a tool or mutating an experiment. A pending run cannot clear verification
+requirements until native, non-destructive process identity/liveness is
+available. Local evidence commands may record a completed externally
+executed run, but synthetic tests are not native EDA or hook acceptance.
