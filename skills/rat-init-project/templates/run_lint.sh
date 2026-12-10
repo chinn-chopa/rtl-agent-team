@@ -14,6 +14,20 @@ set -euo pipefail
 
 # Shared execution runtime, including configured tool paths and remote dispatch.
 PROJECT_ROOT="${RAT_PROJECT_ROOT:-$(pwd)}"
+NATIVE_WINDOWS=0
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    NATIVE_WINDOWS=1
+    PROJECT_ROOT=$(cygpath -au "$PROJECT_ROOT")
+    if [[ -n "${RAT_PYTHON:-}" && "$RAT_PYTHON" == *[\\/]* ]]; then
+      RAT_PYTHON=$(cygpath -au "$RAT_PYTHON")
+      export RAT_PYTHON
+    fi
+    if [[ -n "${RAT_RUNTIME_LIB:-}" ]]; then
+      RAT_RUNTIME_LIB=$(cygpath -au "$RAT_RUNTIME_LIB")
+    fi
+    ;;
+esac
 export RAT_PROJECT_ROOT="$PROJECT_ROOT"
 export RAT_TOOL_CATEGORY=lint
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,7 +40,9 @@ if [[ ! -f "$_LIB_RUNNER" ]]; then
   exit 2
 fi
 source "$_LIB_RUNNER"
-rat_dispatch_wrapper "${BASH_SOURCE[0]}" "$@"
+if [[ "$NATIVE_WINDOWS" -eq 0 ]]; then
+  rat_dispatch_wrapper "${BASH_SOURCE[0]}" "$@"
+fi
 
 # RAT_PROJECT_ROOT (optional env) overrides the working root so relative paths
 # resolve against the project root even when invoked from a different CWD.
@@ -94,6 +110,53 @@ while [[ $# -gt 0 ]]; do
     *)         FILES+=("$1"); shift ;;
   esac
 done
+
+# Windows lint runs through the same native EDA runner as simulation. Do not
+# enter the POSIX remote/experiment/replay path or convert arguments twice.
+native_lint_path() {
+  local value="$1"
+  case "$value" in
+    [a-zA-Z]:/*|[a-zA-Z]:\\*) ;;
+    [a-zA-Z]:*|\\*)
+      echo "ERROR: ambiguous Windows path: $value" >&2
+      return 2
+      ;;
+  esac
+  cygpath -am "$value"
+}
+
+native_windows_lint() {
+  if [[ -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$WAIVER$SCRIPT_PATH" ]]; then
+    echo "ERROR: native Windows lint supports local slang without experiments, context, remote mode, waiver or script" >&2
+    return 2
+  fi
+  if [[ ! -f "$_TOOL_RUNNER_RUNTIME" ]]; then
+    echo "ERROR: matching eda_runner.py is missing; update project templates" >&2
+    return 2
+  fi
+  [[ "$VERBOSE" -eq 0 ]] || set -x
+  cd "$PROJECT_ROOT"
+  local -a arguments=()
+  local item path root_native out_native helper_native
+  root_native=$(cygpath -am "$PROJECT_ROOT") || return
+  out_native=$(native_lint_path "$OUTDIR") || return
+  helper_native=$(cygpath -am "$_TOOL_RUNNER_RUNTIME") || return
+  arguments=(lint-slang --root "$root_native" --outdir "$out_native" --tool "$TOOL" --top "$TOP")
+  if [[ -n "$FILELIST" ]]; then
+    path=$(native_lint_path "$FILELIST") || return
+    arguments+=(--filelist "$path")
+  fi
+  for item in ${FILES[@]+"${FILES[@]}"}; do
+    path=$(native_lint_path "$item") || return
+    arguments+=(--source "$path")
+  done
+  MSYS2_ARG_CONV_EXCL='*' "$_TOOL_RUNNER_PYTHON" "$helper_native" ${arguments[@]+"${arguments[@]}"}
+}
+
+if [[ "$NATIVE_WINDOWS" -eq 1 ]]; then
+  native_windows_lint
+  exit $?
+fi
 
 if [[ -z "$TOOL" || "$TOOL" == auto ]]; then
   TOOL=$(rat_config_value preferences.lint)
@@ -326,4 +389,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.1
+# rat-version: 1.0.2

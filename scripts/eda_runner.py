@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.6
+# rat-version: 1.0.7
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1550,6 +1550,79 @@ def simulate_iverilog_windows(args, root: Path, config: dict) -> int:
         label="run_sim"))
 
 
+def lint_slang_windows(args, root: Path, config: dict) -> int:
+    """Run the existing slang lint policy with native Windows argv and logs."""
+    from rat_windows_process import resolve_executable
+
+    if os.name != "nt":
+        raise ValueError("lint-slang is the native Windows run_lint adapter")
+    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+            or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
+        raise ValueError("native Windows lint supports only local execution without experiments or context")
+    tool = args.tool
+    if tool in ("", "auto"):
+        tool = config.get("preferences", {}).get("lint") or "verilator"
+    if tool != "slang":
+        raise ValueError("native Windows run_lint currently supports only slang; pass --tool slang")
+    if args.top and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.top):
+        raise ValueError("native Windows lint needs a literal --top module identifier")
+    if not (args.filelist or args.source):
+        raise ValueError("No source files specified. Use -f or pass .sv files directly")
+    env = {**os.environ, "RAT_PROJECT_ROOT": str(root)}
+    executable, entry = tool_configuration(config, "slang", "lint")
+    if entry.get("env_source") or entry.get("license_wait_args"):
+        raise ValueError("native slang does not support configured shell setup or extra launcher flags")
+    executable = resolve_executable(executable, root, env)
+    details = {}
+    source_paths(root, args.source, args.filelist, details)
+    if not details["sources"]:
+        raise ValueError("No source files specified")
+    if any(item in ("-v", "-y") for item in details["filelist_args"]):
+        raise ValueError("native slang wrapper does not support -v/-y library directives yet")
+    for definition in details["defines"]:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_./+=@:,'-]*)?", definition):
+            raise ValueError(f"unsupported filelist define: {definition}")
+    argv = [str(executable), "--color-diagnostics",
+            *("-I" + path.as_posix() for path in details["includes"]),
+            *("-D" + definition for definition in details["defines"])]
+    if args.top:
+        argv.extend(("--top", args.top))
+    # Preserve the original hierarchy-aware policy: RTL strict, TB relaxed.
+    strict = any("rtl" in path.parts[:-1] for path in details["sources"])
+    argv.append("-Weverything" if strict else "--allow-dup-initial-drivers")
+    argv.extend(path.as_posix() for path in details["sources"])
+    settings = config.get("execution", {})
+    timeout = float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS", settings.get("timeout_seconds", 1800)))
+    stall = float(settings.get("stall_seconds", 0))
+    if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
+        raise ValueError("native slang time limits must be finite and valid")
+    requested = Path(args.outdir)
+    if requested.anchor and not requested.is_absolute():
+        raise ValueError("ambiguous Windows lint output path")
+    outdir = (root / requested).resolve()
+    if not outdir.is_relative_to(root) or outdir == root:
+        raise ValueError("native Windows lint output must be a subdirectory of the project")
+    # Keep the existing flat report layout but make every report unique.
+    outdir.mkdir(parents=True, exist_ok=True)
+    report = outdir / ("slang_lint_" + uuid.uuid4().hex + ".log")
+    print("=== slang Lint ===", flush=True)
+    print("Mode: RTL strict (-Weverything)" if strict else "Mode: TB (--allow-dup-initial-drivers)", flush=True)
+    print(f"CMD: {subprocess.list2cmdline(argv)}", flush=True)
+    status = execute(argv, root, report, timeout, stall, cwd=outdir, env=env)
+    # The complete native log, not best-effort mirrored stdout, is the report.
+    lines = report.read_text(errors="replace").splitlines()
+    print("\n=== Lint Summary ===")
+    print("Tool:     slang")
+    print(f"Files:    {len(details['sources'])}")
+    print(f"Errors:   {sum('error' in line.lower() for line in lines)}")
+    print(f"Warnings: {sum('warning' in line.lower() for line in lines)}")
+    print(f"Report:   {report}")
+    print(f"Receipt:  {report.with_suffix(report.suffix + '.result.json')}")
+    print(f"Exit:     {status}")
+    # Lint is not functional verification: never publish simulation evidence.
+    return status
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1622,6 +1695,13 @@ def main() -> int:
     sim.add_argument("--timeout-cycles", type=int)
     sim.add_argument("--trace", action="store_true")
     sim.add_argument("--compile-only", action="store_true")
+    lint = sub.add_parser("lint-slang", help=argparse.SUPPRESS)
+    lint.add_argument("--root", required=True)
+    lint.add_argument("--tool", default="")
+    lint.add_argument("--top", default="")
+    lint.add_argument("--outdir", default="lint/lint")
+    lint.add_argument("--source", action="append", default=[])
+    lint.add_argument("--filelist", default="")
     remote = sub.add_parser("dispatch")
     remote.add_argument("--root", required=True)
     remote.add_argument("--wrapper", required=True)
@@ -1664,6 +1744,8 @@ def main() -> int:
             return verify_run(args, root, config)
         if args.command == "simulate-iverilog":
             return simulate_iverilog_windows(args, root, config)
+        if args.command == "lint-slang":
+            return lint_slang_windows(args, root, config)
         return run(args, root, config) if args.command == "run" else dispatch(args, root, config)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         print(f"EDA execution error: {exc}", file=sys.stderr)

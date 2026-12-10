@@ -331,3 +331,26 @@ No change is made to POSIX replay or run-only behavior. The separate Windows
 CI job installs the native Icarus package from MSYS2 UCRT64 and executes
 synthetic HDL positive, mutation, compile-only, invalid-HDL and installed
 template tests. The package version is logged; it is not a new ADT dependency.
+
+### Native Windows run_lint.sh — slang
+
+The original Git Bash/MSYS lint wrapper supports local/auto native slang
+(`--tool slang` or the explicit project lint preference). It uses the same
+native Job Object runner and filelist/input resolver as simulation. Windows
+paths are converted once at the wrapper boundary; executable arguments remain
+literal. The existing RTL strict (`-Weverything`) versus testbench relaxed
+(`--allow-dup-initial-drivers`) policy, includes, defines, optional top and tool
+exit status are preserved. No new warning-as-error policy is implied.
+
+Full tool output is saved in a unique `slang_lint_*.log` within the requested
+in-project output directory, accompanied by the existing execution receipt
+with actual argv and termination. The summary is read from the complete log,
+not the best-effort console mirror. Native lint never creates functional
+verification evidence or clears tracked RTL. POSIX lint behavior is unchanged.
+Other linters, waiver/script options, filelist library directives, shell setup,
+remote backends and experiments are explicitly unsupported in this slice.
+The Windows Icarus CI job additionally downloads the official slang v12.2
+Windows x86-64 archive, verifies its pinned SHA-256 before extraction and
+execution, and runs real semantic lint positive/negative, strict/TB,
+unsupported-route and installed-template tests. It does not install slang on
+the user's PC or change ADT's tool requirements.
