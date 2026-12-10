@@ -354,3 +354,40 @@ Windows x86-64 archive, verifies its pinned SHA-256 before extraction and
 execution, and runs real semantic lint positive/negative, strict/TB,
 unsupported-route and installed-template tests. It does not install slang on
 the user's PC or change ADT's tool requirements.
+
+### Native Windows run_regression.sh — cocotb 2.1 / Icarus
+
+Native Windows requires an explicit input contract, not an implicit conversion
+of the project's Makefile. For example, from Git Bash in a RAT project:
+
+```bash
+bash sim/scripts/run_regression.sh --sim icarus --native-filelist rtl/files.f \
+  --top dut --test-module test_dut --tb-dir sim --no-coverage --parallel 1 --seeds "1 42"
+```
+
+This opt-in slice uses the selected native RAT Python with cocotb 2.1.0.
+The existing Makefile route and all POSIX behavior remain unchanged; native
+Makefile execution, coverage, parallel campaigns, remote execution and
+additional simulator/options are not supported. Explicit source filelists
+follow the same forward-slash and include contract as native Icarus.
+Test modules are distinct simple module names under the project testbench
+directory. Other runtime dependencies/imports beyond the bound testbench
+files and selected simulator/Python/cocotb binaries are not a full dependency
+trace. The project testbench is trusted code.
+
+The native adapter compiles a fresh artifact and runs each seed using the
+actual resolved vvp, the public cocotb 2.1 config interface for the VPI library
+and GPI/Python entry points, and the existing Job Object executor. Each seed
+has a fresh working directory, log and XML result; no prior result is reused.
+Implicit test selectors are refused. The existing failure threshold is
+applied sequentially. Every requested seed must execute successfully;
+a successful process exit or a console PASS alone is insufficient. Require
+a nonempty xUnit report with no failures/errors/skips and actual cocotb
+testcases matching the requested module, bound module file and random seed.
+The existing console classifier remains an additional gate. The evidence
+record retains per-seed XML hashes and revalidates them before clearing
+tracked RTL; matching failed-seed reruns use the existing case semantics.
+The CI job installs pinned cocotb 2.1.0 only on the test runner and exercises
+real native Icarus cosimulation, negative RTL and seed cases, XML deletion,
+and the managed installed wrapper. No ADT runtime or installation policy
+changes.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.6
+# rat-version: 1.0.7
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -589,6 +589,67 @@ def tracked_files(root: Path, track: Path) -> set[str]:
     return tracked_paths(root, track.read_text().splitlines())
 
 
+def validate_cocotb_xml(path: Path, seed: str, modules: dict[str, str]) -> int:
+    """Require a complete cocotb 2.1 xUnit report for the requested seed/modules."""
+    import xml.etree.ElementTree as ET
+
+    stat = path.stat()
+    if (not path.is_file() or path.is_symlink() or stat.st_nlink != 1
+            or getattr(stat, "st_file_attributes", 0) & 0x400):
+        raise ValueError("cocotb result is not a regular unlinked XML file")
+    try:
+        tree = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        raise ValueError("invalid cocotb results XML") from exc
+    suites = tree.findall("testsuite")
+    if tree.tag != "testsuites" or not suites:
+        raise ValueError("missing cocotb test suites")
+    seen = set()
+    for suite in suites:
+        cases = suite.findall("testcase")
+        if (not cases or suite.get("tests") != str(len(cases))
+                or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped"))):
+            raise ValueError("incomplete or unsuccessful cocotb suite")
+        for case in cases:
+            module, name = case.get("classname"), case.get("name")
+            properties = {item.get("name"): item.get("value")
+                          for item in case.findall("./properties/property")}
+            file = Path(properties.get("file") or "")
+            if (module not in modules or not name or (module, name) in seen
+                    or any(case.find(tag) is not None for tag in ("error", "failure", "skipped"))
+                    or properties.get("cocotb") != "True" or properties.get("random_seed") != seed
+                    or not file.is_absolute() or file.resolve() != Path(modules[module])):
+                raise ValueError("cocotb testcase does not match the requested seed and bound module")
+            seen.add((module, name))
+    if {module for module, _ in seen} != set(modules):
+        raise ValueError("not every requested cocotb module executed")
+    return len(seen)
+
+
+def intact_cocotb_results(record: dict) -> bool:
+    """Keep the original xUnit evidence, not merely a successful console summary."""
+    try:
+        seeds, modules, results = record["seeds"], record["test_modules"], record["seed_results"]
+        if (not isinstance(seeds, list) or not seeds or len(set(seeds)) != len(seeds)
+                or not isinstance(modules, dict) or not modules or set(seeds) != set(results)
+                or not set(modules.values()) <= set(record["sources"])
+                or len(record["seed_log_sizes"]) != len(seeds)):
+            return False
+        outdir = Path(record["outdir"]).resolve()
+        seen = set()
+        for seed in seeds:
+            entry = results[seed]
+            path = Path(entry["path"])
+            if (path.resolve() != path or not path.is_relative_to(outdir) or path in seen
+                    or digest(path) != entry["sha256"]
+                    or validate_cocotb_xml(path, seed, modules) != entry["tests"]):
+                return False
+            seen.add(path)
+        return True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def logged_verdict(record: dict) -> str:
     """A PASS needs intact logs; a recorded failure survives log rotation."""
     if record["verdict"] != "PASS":
@@ -601,6 +662,8 @@ def logged_verdict(record: dict) -> str:
         log = Path(runtime["path"])
         if not log.is_file() or digest(log) != runtime["sha256"]:
             return "INVALID"
+    if record.get("origin") == "native-cocotb-regression" and not intact_cocotb_results(record):
+        return "INVALID"
     if record.get("check_points_classified") is not True:
         with log.open(encoding="utf-8", errors="replace") as stream:
             if log_has_failed_point(stream):

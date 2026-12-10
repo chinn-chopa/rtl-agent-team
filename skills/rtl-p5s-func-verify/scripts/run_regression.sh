@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 # Multi-Seed Regression Runner
 # Usage:
 #   bash run_regression.sh [--seeds "1 42 123 1337 65536"] [--sim icarus|verilator]
@@ -16,6 +16,20 @@
 set -euo pipefail
 
 PROJECT_ROOT="${RAT_PROJECT_ROOT:-$(pwd)}"
+NATIVE_WINDOWS=0
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    NATIVE_WINDOWS=1
+    PROJECT_ROOT=$(cygpath -au "$PROJECT_ROOT")
+    if [[ -n "${RAT_PYTHON:-}" && "$RAT_PYTHON" == *[\\/]* ]]; then
+      RAT_PYTHON=$(cygpath -au "$RAT_PYTHON")
+      export RAT_PYTHON
+    fi
+    if [[ -n "${RAT_RUNTIME_LIB:-}" ]]; then
+      RAT_RUNTIME_LIB=$(cygpath -au "$RAT_RUNTIME_LIB")
+    fi
+    ;;
+esac
 export RAT_PROJECT_ROOT="$PROJECT_ROOT"
 export RAT_TOOL_CATEGORY=simulators
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +38,9 @@ for candidate in "$SCRIPT_DIR/../../rat-init-project/templates/lib/tool-runner.s
   if [[ -z "$_LIB_RUNNER" && -f "$candidate" ]]; then _LIB_RUNNER="$candidate"; fi
 done
 source "$_LIB_RUNNER"
-rat_dispatch_wrapper "${BASH_SOURCE[0]}" "$@"
+if [[ "$NATIVE_WINDOWS" -eq 0 ]]; then
+  rat_dispatch_wrapper "${BASH_SOURCE[0]}" "$@"
+fi
 RAT_EVIDENCE_REQUIRED=0
 [[ -f "$PROJECT_ROOT/rat_config.json" || -d "$PROJECT_ROOT/.rat" || -d "$PROJECT_ROOT/.rtl-agent-team" ]] && RAT_EVIDENCE_REQUIRED=1
 
@@ -59,6 +75,7 @@ TB_DIR="${TB_DIR:-sim}"
 MODULE_LABEL="${MODULE:-top}"
 RTL_TOP=""
 TEST_MODULES=""
+NATIVE_FILELIST=""
 COLLECT_COVERAGE=1
 RESULTS_DIR="${RESULTS_DIR:-sim/regression}"
 COVERAGE_DIR="${COVERAGE_DIR:-sim/coverage}"
@@ -79,6 +96,7 @@ Options:
   --module <name>          Block label for output metadata (default: top)
   --top <name>             Override the RTL top in the testbench Makefile
   --test-module <names>    Override the cocotb Python test module(s)
+  --native-filelist <file> Explicit native Windows Icarus/cocotb inputs (not Makefile mode)
   --no-coverage            Run functional regression without collecting coverage
   --max-fail-rate <N>      Early-stop threshold in percent (default: 5)
   RTL_ALLOW_AWS=1          Required env gate for --mode aws-batch
@@ -200,6 +218,8 @@ while [[ $# -gt 0 ]]; do
       RTL_TOP="$2"; shift 2 ;;
     --test-module)
       TEST_MODULES="$2"; shift 2 ;;
+    --native-filelist)
+      NATIVE_FILELIST="$2"; shift 2 ;;
     --no-coverage)
       COLLECT_COVERAGE=""; shift ;;
     --max-fail-rate)
@@ -212,6 +232,51 @@ while [[ $# -gt 0 ]]; do
       exit 2 ;;
   esac
 done
+
+# Windows uses an explicit input contract; do not silently ignore the
+# project's Makefile, change coverage/parallelism, or fall back to a shell.
+native_regression_path() {
+  local value="$1"
+  case "$value" in
+    [a-zA-Z]:/*|[a-zA-Z]:\\*) ;;
+    [a-zA-Z]:*|\\*)
+      echo "ERROR: ambiguous Windows path: $value" >&2
+      return 2
+      ;;
+  esac
+  cygpath -am "$value"
+}
+
+native_windows_regression() {
+  if [[ -z "$NATIVE_FILELIST" || -z "$RTL_TOP" || -z "$TEST_MODULES" || -n "$COLLECT_COVERAGE" ]]; then
+    echo "ERROR: native Windows regression requires --native-filelist, --top, --test-module and --no-coverage; Makefile execution is not supported" >&2
+    return 2
+  fi
+  if [[ "$MODE" != local || ( -n "$PARALLEL" && "$PARALLEL" != 1 ) || -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" ]]; then
+    echo "ERROR: native Windows regression supports sequential local execution only, without context or experiments" >&2
+    return 2
+  fi
+  cd "$PROJECT_ROOT"
+  local root_native tb_native results_native filelist_native helper_native
+  root_native=$(cygpath -am "$PROJECT_ROOT") || return
+  tb_native=$(native_regression_path "$TB_DIR") || return
+  results_native=$(native_regression_path "$RESULTS_DIR") || return
+  filelist_native=$(native_regression_path "$NATIVE_FILELIST") || return
+  helper_native=$(cygpath -am "$_TOOL_RUNNER_RUNTIME") || return
+  MSYS2_ARG_CONV_EXCL='*' "$_TOOL_RUNNER_PYTHON" "$helper_native" regress-cocotb \
+    --root "$root_native" --tb-dir "$tb_native" --outdir "$results_native" \
+    --filelist "$filelist_native" --top "$RTL_TOP" --test-module "$TEST_MODULES" \
+    --module "$MODULE_LABEL" --sim "$SIM" --seeds "$SEEDS" --max-fail-rate "$MAX_FAIL_RATE"
+}
+
+if [[ "$NATIVE_WINDOWS" -eq 1 ]]; then
+  native_windows_regression
+  exit $?
+fi
+if [[ -n "$NATIVE_FILELIST" ]]; then
+  echo "ERROR: --native-filelist is only for the native Windows regression adapter" >&2
+  exit 2
+fi
 
 if [[ -z "$SIM" || "$SIM" == auto ]]; then
   SIM=$(rat_config_value preferences.simulator)

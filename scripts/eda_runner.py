@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.7
+# rat-version: 1.0.8
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1623,6 +1623,218 @@ def lint_slang_windows(args, root: Path, config: dict) -> int:
     return status
 
 
+def regress_cocotb_windows(args, root: Path, config: dict) -> int:
+    """Explicit, sequential native cocotb 2.1/Icarus regression; no Makefile emulation."""
+    from rat_windows_process import resolve_executable
+    from verify_evidence import begin_record, finish, validate_cocotb_xml
+
+    if os.name != "nt":
+        raise ValueError("regress-cocotb is the native Windows regression adapter")
+    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+            or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
+        raise ValueError("native cocotb regression supports only local execution without experiments or context")
+    simulator = args.sim
+    if simulator in ("", "auto"):
+        simulator = config.get("preferences", {}).get("simulator") or "icarus"
+    if simulator not in ("icarus", "iverilog"):
+        raise ValueError("native cocotb regression currently supports only Icarus")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.top):
+        raise ValueError("native regression needs an explicit RTL top identifier")
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", args.module):
+        raise ValueError("invalid regression module label")
+    names = args.test_module.split(",")
+    if len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n) for n in names):
+        raise ValueError("native regression requires distinct simple Python test module names")
+    seeds = args.seeds.split()
+    if ("\n" in args.seeds or "\r" in args.seeds or not seeds
+            or not all(re.fullmatch(r"0|[1-9][0-9]*", seed) for seed in seeds)
+            or len(set(seeds)) != len(seeds) or not 0 <= args.max_fail_rate <= 100):
+        raise ValueError("native regression requires distinct canonical nonnegative seeds and a 0..100 failure threshold")
+    if any(os.environ.get(key) for key in ("TESTCASE", "COCOTB_TESTCASE", "COCOTB_TEST_FILTER", "COCOTB_LIST_TESTS")):
+        raise ValueError("native regression does not support implicit test selectors; name the full modules")
+    try:
+        import cocotb
+        import find_libpython
+        from cocotb_tools import config as cocotb_config
+    except ImportError as exc:
+        raise ValueError("install cocotb==2.1.0 in the selected native RAT Python") from exc
+    if cocotb.__version__ != "2.1.0":
+        raise ValueError("native cocotb regression currently validates cocotb 2.1.0")
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith(("COCOTB_", "GPI_", "PYGPI_"))
+           and key.upper() not in ("PYTHONPATH", "PYTHONHOME", "LIBPYTHON_LOC", "COVERAGE", "COVERAGE_FILE",
+                                   "COVERAGE_PROCESS_START", "RANDOM_SEED", "MODULE", "TESTCASE", "TOPLEVEL")}
+    env["RAT_PROJECT_ROOT"] = str(root)
+    binaries = []
+    for name in ("iverilog", "vvp"):
+        tool, entry = tool_configuration(config, name, "simulators")
+        if entry.get("env_source") or entry.get("license_wait_args"):
+            raise ValueError("native cocotb does not support configured shell setup or extra launcher flags")
+        binaries.append(resolve_executable(tool, root, env))
+    compiler, runtime = binaries
+
+    def project_path(value):
+        requested = Path(value)
+        if requested.anchor and not requested.is_absolute():
+            raise ValueError("ambiguous Windows regression path")
+        path = (root / requested).resolve()
+        if path == root or not path.is_relative_to(root):
+            raise ValueError("native regression paths must be within the project")
+        return path
+
+    tb, parent = project_path(args.tb_dir), project_path(args.outdir)
+    filelist = project_path(args.filelist)
+    if not tb.is_dir() or parent == tb or tb.is_relative_to(parent):
+        raise ValueError("native regression requires a testbench directory separate from its results")
+    modules = {name: str((tb / (name + ".py")).resolve(strict=True)) for name in names}
+    if any(not Path(path).is_file() or not Path(path).is_relative_to(tb) for path in modules.values()):
+        raise ValueError("native cocotb test modules must be project testbench files")
+    python_dll = find_libpython.find_libpython()
+    if not python_dll:
+        raise ValueError("cannot resolve native cocotb Python library")
+    libpython = Path(python_dll).resolve(strict=True)
+    pygpi = cocotb_config.pygpi_entry_point()
+    pygpi_file = Path(pygpi.rsplit(",", 1)[0]).resolve(strict=True)
+    vpi = cocotb_config.lib_name_path("vpi", "icarus").resolve(strict=True)
+    libs = cocotb_config.libs_dir.resolve(strict=True)
+    if any(";" in str(path) for path in (libpython, pygpi_file, tb, libs)) or ";" in pygpi:
+        raise ValueError("native cocotb paths must not contain semicolons")
+    env.update(GPI_USERS=str(libpython) + ";" + pygpi, PYGPI_PYTHON_BIN=sys.executable,
+               PYTHONPATH=os.pathsep.join([str(tb), *(str(Path(p).resolve()) for p in sys.path if p)]),
+               COCOTB_TOPLEVEL=args.top, COCOTB_TEST_MODULES=args.test_module, TOPLEVEL_LANG="verilog",
+               COCOTB_ANSI_OUTPUT="0", PYTHONDONTWRITEBYTECODE="1")
+    env["PATH"] = str(libs) + os.pathsep + env.get("PATH", "")
+    settings = config.get("execution", {})
+    timeout = float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS", settings.get("timeout_seconds", 1800)))
+    stall = float(settings.get("stall_seconds", 0))
+    if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
+        raise ValueError("native cocotb time limits must be finite and valid")
+
+    def current_inputs():
+        details = {}
+        hdl = source_paths(root, [], str(filelist), details)
+        if not details["sources"]:
+            raise ValueError("native regression filelist is empty")
+        deps = {compiler, runtime, Path(sys.executable).resolve(), libpython, pygpi_file, vpi,
+                Path(cocotb.__file__).resolve(), Path(__file__).resolve(),
+                *[path.resolve() for path in libs.glob("*.dll")]}
+        for path in tb.rglob("*"):
+            if (path.is_file() and (path.suffix in (".py", ".json", ".mk") or path.name == "Makefile")
+                    and not path.is_relative_to(parent)
+                    and not set(path.relative_to(tb).parts) & {"__pycache__", "build", "sim_build", "regression", ".venv", ".rat", ".git"}):
+                resolved = path.resolve(strict=True)
+                if not resolved.is_relative_to(tb):
+                    raise ValueError("testbench dependency escapes the declared testbench directory")
+                deps.add(resolved)
+        deps.update(Path(path) for path in modules.values())
+        if (root / "rat_config.json").is_file():
+            deps.add((root / "rat_config.json").resolve())
+        return hdl, sorted(str(path) for path in deps), windows_iverilog_flags(details)
+
+    _, dependencies, input_flags = current_inputs()
+    outdir = parent / ("run_win_" + uuid.uuid4().hex)
+    outdir.mkdir(parents=True, exist_ok=False)
+    artifact = outdir / "sim.vvp"
+    compile_log = outdir / "compile.log"
+    runtime_log = outdir / "campaign.log"
+    combined = outdir / "evidence.log"
+    flags = ["-g2012", "-s", args.top]
+    compile_argv = [str(compiler), *flags, "-o", artifact.as_posix(), *input_flags]
+    # Stable case identity across campaigns and seed subsets; no output path or seed in the case key.
+    context = "native-cocotb-2.1.0|" + json.dumps([str(compiler), str(runtime), str(vpi), flags, input_flags])
+    snapshot = begin_record(argparse.Namespace(
+        root=str(root), outdir=str(outdir), tool="icarus", top=args.top, context=context,
+        source=[], filelist=str(filelist), include_dir=[], dependency=dependencies,
+        artifact=[str(artifact)], run_only=False, compile_only=False, seeds=" ".join(seeds),
+        runtime_args=json.dumps(modules, sort_keys=True), runner_pid=os.getpid()))
+    seed_results, seed_logs, seed_commands, failed, attempted = {}, [], {}, [], []
+    reasons = []
+    status = 2
+    print(f"=== Native cocotb regression: {args.top}; seeds={args.seeds} ===", flush=True)
+    try:
+        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env)
+        if status == 0:
+            if not artifact.is_file() or not artifact.stat().st_size:
+                raise ValueError("Icarus did not create a nonempty build artifact")
+            artifact_hash = digest(artifact)
+            for seed in seeds:
+                if digest(artifact) != artifact_hash:
+                    raise ValueError("compiled artifact changed during regression")
+                seed_dir = outdir / ("seed_" + seed)
+                seed_dir.mkdir()
+                xml = seed_dir / "results.xml"
+                log = outdir / ("seed_" + seed + ".log")
+                argv = [str(runtime), "-m", vpi.as_posix(), artifact.as_posix(), "-none"]
+                seed_env = {**env, "COCOTB_RANDOM_SEED": seed, "COCOTB_RESULTS_FILE": str(xml)}
+                attempted.append(seed)
+                seed_logs.append(log)
+                seed_commands[seed] = argv
+                rc = execute(argv, root, log, timeout, stall, cwd=seed_dir, env=seed_env)
+                try:
+                    if xml.resolve() != xml:
+                        raise ValueError("cocotb XML path changed during execution")
+                    count = validate_cocotb_xml(xml, seed, modules)
+                    seed_results[seed] = {"path": str(xml), "sha256": digest(xml), "tests": count}
+                except (OSError, ValueError) as exc:
+                    print(f"[seed={seed}] unsuccessful XML: {exc}", file=sys.stderr)
+                passed = rc == 0 and seed in seed_results and classify(rc, log.read_text(errors="replace")) == "PASS"
+                atomic_json(outdir / f"seed_{seed}_results.json",
+                            {"seed": int(seed), "module": args.module, "status": "PASS" if passed else "FAIL",
+                             "runner": "local", "mode": "local", "log": str(log)})
+                if not passed:
+                    failed.append(seed)
+                    status = status or rc or 1
+                if len(failed) * 100 // len(attempted) > args.max_fail_rate:
+                    break
+            if digest(artifact) != artifact_hash:
+                reasons.append("compiled artifact changed during regression")
+            if len(attempted) != len(seeds):
+                reasons.append("regression halted before all requested seeds executed")
+                status = status or 1
+    except (OSError, ValueError, KeyboardInterrupt) as exc:
+        status = 130 if isinstance(exc, KeyboardInterrupt) else (status or 2)
+        reasons.append(f"native cocotb execution failed: {exc or type(exc).__name__}")
+    try:
+        current, current_deps, current_flags = current_inputs()
+        names_now = {str(path) for path in current} | set(current_deps)
+        if names_now != set(json.loads(snapshot.read_text())["sources"]) or current_flags != input_flags:
+            reasons.append("native cocotb input resolution changed during this run")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        reasons.append(f"could not rebind native cocotb inputs: {exc}")
+    with runtime_log.open("wb") as stream:
+        for path in seed_logs:
+            if path.is_file():
+                with path.open("rb") as log:
+                    shutil.copyfileobj(log, stream)
+    with combined.open("wb") as stream:
+        if compile_log.is_file():
+            with compile_log.open("rb") as log:
+                shutil.copyfileobj(log, stream)
+        stream.write(b"\n")
+        with runtime_log.open("rb") as log:
+            shutil.copyfileobj(log, stream)
+    # A missing/aborted seed never becomes a PASS. Keep failed-case identity
+    # conservative if execution stopped before producing a seed verdict.
+    if len(attempted) != len(seed_logs) or len(seed_results) != len(seeds) or reasons:
+        status = status or 1
+    for reason in reasons:
+        print("[regression] " + reason, file=sys.stderr)
+    report = outdir / ("results_" + outdir.name + ".json")
+    atomic_json(report, {"mode": "local", "module": args.module, "simulator": "icarus",
+                         "seeds_total": len(seeds), "attempted": len(attempted), "passed": len(attempted) - len(failed),
+                         "failed": len(failed), "failed_seeds": [int(seed) for seed in failed],
+                         "not_run": len(seeds) - len(attempted), "results_dir": str(outdir)})
+    print(f"Report: {report}")
+    return finish(argparse.Namespace(
+        snapshot=str(snapshot), log=str(combined), exit_code=status,
+        runtime_log=str(runtime_log), seed_log=[str(path) for path in seed_logs],
+        failed_seeds=" ".join(failed) if not reasons else "", compile_only=False, unbound="; ".join(reasons),
+        extra={"origin": "native-cocotb-regression", "execution_platform": "win32",
+               "cocotb_version": cocotb.__version__, "test_modules": modules,
+               "compile_argv": compile_argv, "seed_argv": seed_commands, "seed_results": seed_results},
+        label="regression"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1702,6 +1914,17 @@ def main() -> int:
     lint.add_argument("--outdir", default="lint/lint")
     lint.add_argument("--source", action="append", default=[])
     lint.add_argument("--filelist", default="")
+    regression = sub.add_parser("regress-cocotb", help=argparse.SUPPRESS)
+    regression.add_argument("--root", required=True)
+    regression.add_argument("--tb-dir", required=True)
+    regression.add_argument("--outdir", required=True)
+    regression.add_argument("--filelist", required=True)
+    regression.add_argument("--top", required=True)
+    regression.add_argument("--test-module", required=True)
+    regression.add_argument("--module", default="top")
+    regression.add_argument("--sim", default="")
+    regression.add_argument("--seeds", required=True)
+    regression.add_argument("--max-fail-rate", type=int, default=5)
     remote = sub.add_parser("dispatch")
     remote.add_argument("--root", required=True)
     remote.add_argument("--wrapper", required=True)
@@ -1746,6 +1969,8 @@ def main() -> int:
             return simulate_iverilog_windows(args, root, config)
         if args.command == "lint-slang":
             return lint_slang_windows(args, root, config)
+        if args.command == "regress-cocotb":
+            return regress_cocotb_windows(args, root, config)
         return run(args, root, config) if args.command == "run" else dispatch(args, root, config)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         print(f"EDA execution error: {exc}", file=sys.stderr)
