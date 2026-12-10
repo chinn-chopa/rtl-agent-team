@@ -67,6 +67,21 @@ jobs:
           & $env:RAT_TEST_IVERILOG -V
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q tests/integration/test_windows_iverilog.py
+      - name: Native slang lint through Git Bash
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "slang-v12.2.zip"
+          $directory = Join-Path $env:RUNNER_TEMP "slang-v12.2"
+          Invoke-WebRequest -Uri "https://github.com/MikePopoloski/slang/releases/download/v12.2/slang-windows-x86_64.zip" -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant() -ne "064cfc53f8b0ea2b49c32d96006357c66e2027aa27a99323221f8a2f5d470230") {
+            throw "slang release archive SHA-256 mismatch"
+          }
+          Expand-Archive -Path $archive -DestinationPath $directory
+          $executables = @(Get-ChildItem $directory -Filter slang.exe -Recurse -File)
+          if ($executables.Count -ne 1) { throw "expected exactly one native slang executable" }
+          $env:RAT_TEST_SLANG = $executables[0].FullName
+          & $env:RAT_TEST_SLANG --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/integration/test_windows_slang.py
   shellcheck:
     runs-on: ubuntu-latest
     steps:
