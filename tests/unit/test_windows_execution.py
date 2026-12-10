@@ -71,6 +71,7 @@ def test_literal_arguments_environment_and_exit(project, monkeypatch):
     assert (project / "tool.log").read_bytes() == result.stdout
     report = receipt(project)
     assert report["exit_code"] == 17 and report["termination"] == "exit"
+    assert report["console_complete"] is True
 
 
 def test_output_is_streamed_before_exit(project):
@@ -192,3 +193,46 @@ def test_job_attribute_failure_does_not_start_target(project, monkeypatch):
         native.execute_windows([sys.executable, "-c", f"open({str(sentinel)!r},'w').close()"],
                                project / "tool.log", 5, 0, cwd=project)
     assert not sentinel.exists()
+
+
+def test_blocked_stdout_does_not_prevent_timeout(project):
+    pidfile = project / "flood.pid"
+    script = (f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid()));"
+              "\nwhile True:\n os.write(1,b'x'*8192)\n time.sleep(.003)")
+    runner = subprocess.Popen(command(project, sys.executable, "-c", script, timeout=2.5),
+                              cwd=project, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        # Deliberately do not consume either pipe while waiting for the runner.
+        assert runner.wait(timeout=12) == 124
+        stdout, stderr = runner.communicate(timeout=10)
+        report = receipt(project)
+        assert report["exit_code"] == 124 and report["termination"] == "TIMEOUT"
+        assert report["console_complete"] is False
+        log = (project / "tool.log").read_bytes()
+        assert b"RAT_TIMEOUT" in log
+        assert len(log) > len(stdout)
+        eventually(lambda: not process_identity(int(pidfile.read_text())))
+    finally:
+        if runner.poll() is None:
+            runner.kill()
+        runner.communicate(timeout=10)
+
+
+def test_failed_launch_invalidates_prior_receipt(project):
+    successful = invoke(project, sys.executable, "-c", "print('first run')")
+    assert successful.returncode == 0, successful.stderr
+    assert receipt(project)["exit_code"] == 0
+    failed = invoke(project, project / "missing.exe")
+    assert failed.returncode == 2, failed.stderr
+    assert not (project / "tool.log.result.json").exists()
+
+
+@pytest.mark.parametrize("timeout,stall", [(float("nan"), 0), (float("inf"), 0),
+                                          (10, float("nan")), (10, float("inf"))])
+def test_nonfinite_limits_do_not_start_tool(project, timeout, stall):
+    sentinel = project / "unexpected-launch"
+    result = invoke(project, sys.executable, "-c", f"open({str(sentinel)!r},'w').close()",
+                    timeout=timeout, stall=stall)
+    assert result.returncode == 2, result.stderr
+    assert not sentinel.exists()
+    assert not (project / "tool.log.result.json").exists()

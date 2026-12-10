@@ -1,4 +1,4 @@
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 """Bounded local Windows executable execution in a private kernel Job Object."""
 
 from __future__ import annotations
@@ -9,8 +9,10 @@ from ctypes import wintypes as W
 import math
 import os
 from pathlib import Path
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -210,8 +212,84 @@ def _terminate(api, job, status):
         time.sleep(0.025)
 
 
+class _ConsoleRelay:
+    """Best-effort stdout mirror, never the authoritative execution log.
+
+    The CLI owns this relay. A slow reader cannot block the job monitor. The
+    writer owns only a noninheritable stdout duplicate, never job/log/pipe
+    handles, and uses raw writes so interpreter shutdown need not acquire a
+    buffered stdout lock held by a blocked daemon thread.
+    """
+
+    def __init__(self):
+        self.pending = queue.Queue(maxsize=32)
+        self.done = threading.Event()
+        self.abandon = threading.Event()
+        self.failed = threading.Event()
+        self.complete = True
+        self.worker = None
+
+    def __enter__(self):
+        import msvcrt
+
+        fd = None
+        try:
+            fd = os.dup(sys.stdout.fileno())
+            msvcrt.setmode(fd, os.O_BINARY)
+            self.worker = threading.Thread(target=self._write, args=(fd,), daemon=True)
+            self.worker.start()
+        except (OSError, ValueError, AttributeError, RuntimeError):
+            if fd is not None:
+                os.close(fd)
+            self.worker = None
+            self.complete = False
+        return self
+
+    def _write(self, fd):
+        try:
+            while not self.abandon.is_set():
+                if self.done.is_set() and self.pending.empty():
+                    return
+                try:
+                    data = self.pending.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                view = memoryview(data)
+                while view and not self.abandon.is_set():
+                    count = os.write(fd, view)
+                    if count <= 0:
+                        raise OSError("stdout mirror made no progress")
+                    view = view[count:]
+        except OSError:
+            self.failed.set()
+        finally:
+            os.close(fd)
+
+    def send(self, data):
+        if not self.complete or self.failed.is_set():
+            self.complete = False
+            return
+        try:
+            self.pending.put_nowait(data)
+        except queue.Full:
+            # Drop the remaining console mirror, not any bytes in the log.
+            self.complete = False
+
+    def __exit__(self, *_):
+        self.done.set()
+        if self.worker is not None:
+            self.worker.join(timeout=1)
+            if self.worker.is_alive():
+                self.complete = False
+                # A blocked raw write may remain until the sink drains or the
+                # short-lived CLI exits. Do not close/reuse its fd from here.
+                self.abandon.set()
+        if self.failed.is_set():
+            self.complete = False
+
+
 def execute_windows(argv, log, timeout, stall, cwd=None, env=None):
-    """Run a noninteractive local executable; return (exit code, termination)."""
+    """Run a noninteractive local executable; return status, reason, mirror completeness."""
     if os.name != "nt":
         raise ValueError("Windows Job Object execution requires native Windows")
     import msvcrt
@@ -222,22 +300,14 @@ def execute_windows(argv, log, timeout, stall, cwd=None, env=None):
     env = dict(os.environ if env is None else env)
     api = _kernel()
     started = last_output = time.monotonic()
-    console = sys.stdout.buffer
+    relay = _ConsoleRelay()
 
     def emit(stream, data):
-        nonlocal console
         stream.write(data)
         stream.flush()
-        if console is not None:
-            try:
-                console.write(data)
-                console.flush()
-            except OSError:
-                console = None
-                with open(os.devnull, "wb") as quiet:
-                    os.dup2(quiet.fileno(), sys.stdout.fileno())
+        relay.send(data)
 
-    with ExitStack() as cleanup:
+    with relay, ExitStack() as cleanup:
         stream = cleanup.enter_context(log.open("wb"))
         job = _checked(api.CreateJobObjectW(None, None))
         cleanup.callback(api.CloseHandle, job)
@@ -289,4 +359,4 @@ def execute_windows(argv, log, timeout, stall, cwd=None, env=None):
             code = W.DWORD()
             _checked(api.GetExitCodeProcess(process, C.byref(code)))
             status = code.value
-        return status, termination
+    return status, termination, relay.complete

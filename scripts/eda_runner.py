@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.3
+# rat-version: 1.0.4
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -75,12 +75,15 @@ def require_posix_execution() -> None:
         raise ValueError("native Windows EDA execution and experiment ownership are not supported yet")
 
 
-def _execution_result(argv, root, log, status, termination, started):
-    atomic_json(log.with_suffix(log.suffix + ".result.json"), {
+def _execution_result(argv, root, log, status, termination, started, *, console_complete=None):
+    record = {
         "schema_version": 1, "argv": argv, "host": socket.gethostname(),
         "project_root": str(root), "exit_code": status, "termination": termination,
         "elapsed_seconds": time.monotonic() - started, "log": str(log),
-    })
+    }
+    if console_complete is not None:
+        record["console_complete"] = console_complete
+    atomic_json(log.with_suffix(log.suffix + ".result.json"), record)
     return status
 
 
@@ -91,8 +94,15 @@ def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float
 
         started = time.monotonic()
         log.parent.mkdir(parents=True, exist_ok=True)
-        status, termination = execute_windows(argv, log, timeout, stall, cwd, env)
-        return _execution_result(argv, root, log, status, termination, started)
+        # A failed launch must not leave a previous successful result beside
+        # a truncated or replaced log. Keep the existing symlink refusal.
+        receipt = log.with_suffix(log.suffix + ".result.json")
+        if receipt.is_symlink():
+            raise ValueError(f"refusing symlink execution result: {receipt}")
+        receipt.unlink(missing_ok=True)
+        status, termination, console_complete = execute_windows(argv, log, timeout, stall, cwd, env)
+        return _execution_result(argv, root, log, status, termination, started,
+                                 console_complete=console_complete)
     if timeout <= 0 or stall < 0:
         raise ValueError("timeout must be positive; stall timeout must be nonnegative")
     log.parent.mkdir(parents=True, exist_ok=True)

@@ -253,6 +253,13 @@ descendants remain in the job; externally brokered services or remote
 scheduler jobs are outside this contract.
 
 One reader drains available output bytes without waiting for a newline.
+The complete log is authoritative. A bounded, best-effort stdout mirror
+does not block the monitor if the external consumer stops reading. The
+receipt's `console_complete` is false if stdout could not be fully delivered;
+the short-lived CLI may discard the remaining mirror on exit, never the log.
+As with the POSIX runner, a blocked or failing log filesystem is outside
+hard real-time guarantees. A new execution invalidates a prior receipt before
+opening its log, so a failed launch cannot reuse old success evidence.
 The wall timeout remains active during output and after the root exits;
 an optional stall timeout measures lack of output. The runner waits for
 the job to have no active processes before returning the root exit code.
