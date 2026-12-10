@@ -302,3 +302,32 @@ or unresolved input, missing/stale summary, or absent completion marker
 does not grant PASS. The same completion/verdict and failed-case rerun
 rules apply as on POSIX. This is native runner/evidence contract coverage;
 real EDA, native shell wrappers and hook acceptance are separate.
+
+### Native Windows run_sim.sh — Icarus compile/run
+
+The existing wrapper detects Git Bash/MSYS on Windows, uses its selected
+native Python, converts declared paths explicitly and disables automatic MSYS
+argv rewriting for the handoff. The existing EDA runner owns the native
+processes and evidence lifecycle; it launches literal Icarus and vvp argv
+through the Job Object adapter, not shell command strings. The original
+POSIX wrapper route is unchanged.
+
+This first native wrapper slice supports local/auto Icarus compile/run and
+compile-only, direct sources, nested filelists with supported include/define
+directives, explicit top, defines/parameters, seed/timeout plusargs and trace.
+The resolved input set, executable hashes and actual compile/run argv are
+recorded. Both phase logs are authoritative files, not potentially truncated
+console mirrors. Each invocation allocates a unique run directory under the
+requested in-project output directory; previous artifacts and logs are not
+reused or overwritten. The native Python runner PID is used for pending
+evidence. The standard evidence classifier, tracked-source and failed-case
+rerun rules are retained.
+
+Run-only, free-form tool/simulation flag strings, DPI/C++ harnesses, other
+simulators, filelist library directives, experiment ownership, shell setup and
+remote backends are explicitly outside this slice. Native replay is represented
+by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
+No change is made to POSIX replay or run-only behavior. The separate Windows
+CI job installs the native Icarus package from MSYS2 UCRT64 and executes
+synthetic HDL positive, mutation, compile-only, invalid-HDL and installed
+template tests. The package version is logged; it is not a new ADT dependency.

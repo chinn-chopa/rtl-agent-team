@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -11,6 +11,17 @@ set -euo pipefail
 # RAT_PROJECT_ROOT (optional env) overrides the working root so relative paths
 # resolve against the project root even when invoked from a different CWD.
 PROJECT_ROOT="${RAT_PROJECT_ROOT:-$(pwd)}"
+NATIVE_WINDOWS=0
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    NATIVE_WINDOWS=1
+    PROJECT_ROOT=$(cygpath -au "$PROJECT_ROOT")
+    if [[ -n "${RAT_PYTHON:-}" && "$RAT_PYTHON" == *[\\/]* ]]; then
+      RAT_PYTHON=$(cygpath -au "$RAT_PYTHON")
+      export RAT_PYTHON
+    fi
+    ;;
+esac
 PROJECT_ROOT="$(cd "$PROJECT_ROOT" && pwd)"
 export RAT_PROJECT_ROOT="$PROJECT_ROOT"
 SCRIPT_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -124,6 +135,59 @@ while [[ $# -gt 0 ]]; do
     *)            SV_FILES+=("$1"); shift ;;
   esac
 done
+
+native_windows_path() {
+  local value="$1"
+  case "$value" in
+    [a-zA-Z]:/*|[a-zA-Z]:\\*) ;;
+    [a-zA-Z]:*|\\*)
+      echo "ERROR: ambiguous Windows path: $value" >&2
+      return 2
+      ;;
+  esac
+  cygpath -am "$value"
+}
+
+# Windows uses native Python and literal argument vectors, not POSIX
+# command strings, inherited Bash PIDs or tee as the evidence source.
+native_windows_sim() {
+  if [[ -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$TOOL_ARGS$SIM_ARGS$DPI_LIB$CPP_HARNESS" || $RUN_ONLY -ne 0 ]]; then
+    echo "ERROR: native Windows run_sim supports local Icarus compile/run or compile-only; no experiments, context, remote mode, run-only, free-form flags, DPI or C++ harness" >&2
+    return 2
+  fi
+  if [[ ! -f "$RUNNER_HELPER" ]]; then
+    echo "ERROR: eda_runner.py is missing; update project templates" >&2
+    return 2
+  fi
+  cd "$PROJECT_ROOT"
+  local -a arguments=()
+  local item path root_native out_native helper_native
+  root_native=$(cygpath -am "$PROJECT_ROOT") || return
+  out_native=$(native_windows_path "$OUTDIR") || return
+  helper_native=$(cygpath -am "$RUNNER_HELPER") || return
+  arguments=(simulate-iverilog --root "$root_native" --outdir "$out_native" --top "$TOP" --sim "$SIM")
+  if [[ -n "$FILELIST" ]]; then
+    path=$(native_windows_path "$FILELIST") || return
+    arguments+=(--filelist "$path")
+  fi
+  for item in ${SV_FILES[@]+"${SV_FILES[@]}"}; do
+    path=$(native_windows_path "$item") || return
+    arguments+=(--source "$path")
+  done
+  for item in ${DEFINES[@]+"${DEFINES[@]}"}; do arguments+=(--define="$item"); done
+  for item in ${PARAMS[@]+"${PARAMS[@]}"}; do arguments+=(--param="$item"); done
+  [[ $TRACE -eq 0 ]] || arguments+=(--trace)
+  [[ -z "$SEED" ]] || arguments+=(--seed "$SEED")
+  [[ -z "$TIMEOUT" ]] || arguments+=(--timeout-cycles "$TIMEOUT")
+  [[ $COMPILE_ONLY -eq 0 ]] || arguments+=(--compile-only)
+  # All path arguments above are already native absolute paths. Prevent MSYS
+  # from reinterpreting simulator arguments or converting them a second time.
+  MSYS2_ARG_CONV_EXCL='*' "$RUNNER_PYTHON" "$helper_native" "${arguments[@]}"
+}
+if [[ "$NATIVE_WINDOWS" -eq 1 ]]; then
+  native_windows_sim
+  exit $?
+fi
 
 if [[ -z "$SIM" || "$SIM" == auto ]]; then
   if [[ -f "$RUNNER_HELPER" ]]; then
