@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -304,10 +304,11 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
     filelist_args.extend("+incdir+" + str(directory) for directory in include_dirs)
     [add_source(resolve(path, root)) for path in sources]
+    explicit_sources = ordered_sources.copy()
     if filelist:
         read_list(resolve(filelist, root))
     if details is not None:
-        details.update(sources=ordered_sources, includes=include_dirs.copy(),
+        details.update(sources=ordered_sources, explicit_sources=explicit_sources, includes=include_dirs.copy(),
                        defines=defines, filelists=sorted(filelists), filelist_args=filelist_args)
     # Include files can themselves include another file. Hash their complete
     # search directories conservatively rather than attesting only to the DUT.

@@ -1,0 +1,156 @@
+"""Real native Icarus simulation through the original Git Bash wrapper.
+
+Run explicitly on the native Windows EDA CI job; missing required tools are
+a failure, not a skipped acceptance. These projects are synthetic HDL.
+"""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from tests.conftest import REPO_ROOT
+
+pytestmark = pytest.mark.skipif(os.name != "nt", reason="native Windows Icarus integration")
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    compiler = Path(os.environ["RAT_TEST_IVERILOG"]).resolve(strict=True)
+    runtime = compiler.with_name("vvp.exe")
+    bash = Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe"
+    assert compiler.is_file() and runtime.is_file() and bash.is_file()
+    root = tmp_path / "project with spaces"
+    (root / ".rat/state").mkdir(parents=True)
+    (root / "rtl/inc dir").mkdir(parents=True)
+    (root / "rtl/nested").mkdir()
+    (root / "rtl/inc dir/defs.svh").write_text(chr(96) + "define EXPECTED 8\n")
+    (root / "rtl/unused.sv").write_text(
+        'module unwanted; initial $fatal(1,"wrong top executed"); endmodule\n')
+    (root / "rtl/files.f").write_text('+incdir+"inc dir"\n-f "nested/child list.f"\n')
+    (root / "rtl/nested/child list.f").write_text("../unused.sv\n")
+    (root / "rat_config.json").write_text(json.dumps({
+        "execution": {"backend": "local", "timeout_seconds": 30},
+        "tools": {"simulators": {"iverilog": {"path": str(compiler)}}},
+    }))
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/tb.sv\n")
+    monkeypatch.setenv("RAT_PYTHON", sys.executable)
+    monkeypatch.setenv("PATH", str(compiler.parent) + os.pathsep + os.environ["PATH"])
+    for key in ("RAT_EXPERIMENT_ID", "RAT_CONTEXT_TOOL", "RAT_REMOTE_ACTIVE",
+                "RAT_EXECUTION_LOCAL", "RAT_TOOL_TIMEOUT_SECONDS", "IVERILOG"):
+        monkeypatch.delenv(key, raising=False)
+    return root, bash, compiler, runtime
+
+
+def bench(root, fail=False):
+    include = chr(96) + 'include "defs.svh"\n'
+    macro = chr(96)
+    outcome = '$fatal(1,"intentional mutation");' if fail else '$display("RAT_SIM_PASS");'
+    source = include + f"""module tb #(parameter WIDTH=1);
+integer seed, cycles;
+initial begin
+{macro}ifndef ENABLE_TEST
+  $fatal(1,"missing define");
+{macro}endif
+  if (WIDTH != {macro}EXPECTED) $fatal(1,"wrong width");
+  if (!$value$plusargs("seed=%d", seed) || seed != 7) $fatal(1,"wrong seed");
+  if (!$value$plusargs("timeout=%d", cycles) || cycles != 10) $fatal(1,"wrong timeout");
+  {outcome}
+  $finish;
+end
+endmodule
+"""
+    path = root / "rtl/tb.sv"
+    path.write_text(source)
+    return path
+
+
+def invoke(project, *extra, wrapper=None):
+    root, bash, _, _ = project
+    wrapper = wrapper or REPO_ROOT / "scripts/run_sim.sh"
+    return subprocess.run([str(bash), str(wrapper), "--sim", "iverilog", "--top", "tb",
+                           "-f", "rtl/files.f", "--define", "ENABLE_TEST", "--param", "WIDTH=8",
+                           "--seed", "7", "--timeout", "10", *extra, "rtl/tb.sv"],
+                          cwd=root, capture_output=True, text=True, timeout=90)
+
+
+def records(root):
+    return json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+
+
+def pending(root, helper=REPO_ROOT / "scripts/verify_evidence.py"):
+    result = subprocess.run([sys.executable, str(helper), "unverified", "--root", str(root),
+                             "--track", str(root / ".rat/state/rtl-modified-files.txt")],
+                            cwd=root, capture_output=True, text=True, timeout=15)
+    return result.returncode
+
+
+def test_native_simulation_and_mutation(project):
+    root, _, compiler, runtime = project
+    source = bench(root)
+    result = invoke(project, "--outdir", "sim/build space")
+    assert result.returncode == 0, result.stdout + result.stderr
+    first = records(root)[-1]
+    assert first["verdict"] == "PASS" and first["execution_platform"] == "win32"
+    assert first["compile_argv"][0] == str(compiler)
+    assert first["run_argv"][0] == str(runtime)
+    assert "-s" in first["compile_argv"] and "tb" in first["compile_argv"]
+    for path in (source, compiler, runtime, root / "rtl/files.f", root / "rtl/unused.sv",
+                 root / "rtl/nested/child list.f", root / "rtl/inc dir/defs.svh"):
+        assert first["sources"][str(path.resolve())] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert pending(root) == 0
+    bench(root, fail=True)
+    assert pending(root) == 1
+    failed = invoke(project, "--outdir", "sim/build space")
+    assert failed.returncode != 0
+    assert records(root)[-1]["verdict"] == "FAIL"
+    assert "intentional mutation" in Path(records(root)[-1]["log"]).read_text()
+    assert pending(root) == 1
+    bench(root)
+    assert invoke(project, "--outdir", "sim/build space").returncode == 0
+    assert pending(root) == 0
+    assert len({record["outdir"] for record in records(root)}) == 3
+    assert Path(first["log"]).is_file()
+
+
+def test_compile_only_and_invalid_hdl(project):
+    root, _, _, _ = project
+    source = bench(root)
+    result = invoke(project, "--compile-only")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert records(root)[-1]["verdict"] == "COMPILED"
+    assert not (Path(records(root)[-1]["outdir"]) / "run.log").exists()
+    assert pending(root) == 1
+    source.write_text("module tb; invalid syntax here; endmodule\n")
+    assert invoke(project).returncode != 0
+    assert records(root)[-1]["verdict"] == "FAIL"
+    assert pending(root) == 1
+
+
+@pytest.mark.parametrize("extra", [
+    ("--run-only",), ("--sim", "verilator"), ("--tool-args", "-V"),
+    ("--outdir", "../outside"), ("--outdir", r"C:relative"),
+])
+def test_unsupported_wrapper_routes_fail_closed(project, extra):
+    root, _, _, _ = project
+    bench(root)
+    result = invoke(project, *extra)
+    assert result.returncode != 0
+    assert not (root / ".rat/state/verify-evidence.json").exists()
+
+
+def test_managed_template_wrapper(project):
+    root, bash, _, _ = project
+    installer = REPO_ROOT / "skills/rat-init-project/scripts/install_project_templates.sh"
+    result = subprocess.run([str(bash), str(installer), str(root)], cwd=root,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    bench(root)
+    result = invoke(project, wrapper=root / "scripts/run_sim.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert records(root)[-1]["verdict"] == "PASS"
+    assert pending(root, root / "lib/verify_evidence.py") == 0

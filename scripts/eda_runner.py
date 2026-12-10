@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1409,6 +1409,147 @@ def verify_run(args, root: Path, config: dict) -> int:
                                      label="verify-run"))
 
 
+def windows_iverilog_flags(details: dict) -> list[str]:
+    """Translate the existing resolved filelist metadata, without shell parsing."""
+    result = []
+    items = iter(details["filelist_args"])
+    for item in items:
+        if item.startswith("+incdir+"):
+            result.extend("-I" + Path(part).as_posix() for part in item[8:].split("+") if part)
+        elif item.startswith("+define+"):
+            result.extend("-D" + part for part in item[8:].split("+") if part)
+        elif item in ("-v", "-y"):
+            raise ValueError(f"native Icarus wrapper does not support {item} library directives yet")
+        elif item == "-I":
+            result.append("-I" + Path(next(items)).as_posix())
+        elif item.startswith("-I"):
+            result.append("-I" + Path(item[2:]).as_posix())
+        elif item.startswith(("-", "+")):
+            raise ValueError(f"unsupported native Icarus filelist directive: {item}")
+        else:
+            result.append(Path(item).as_posix())
+    result.extend(path.as_posix() for path in details["explicit_sources"])
+    return result
+
+
+def simulate_iverilog_windows(args, root: Path, config: dict) -> int:
+    """Native Windows adapter for the existing run_sim.sh Icarus contract."""
+    from rat_windows_process import resolve_executable
+    from verify_evidence import begin_record, finish
+
+    if os.name != "nt":
+        raise ValueError("simulate-iverilog is the native Windows run_sim adapter")
+    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+            or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
+        raise ValueError("native Windows run_sim supports only local execution without experiments or context")
+    simulator = args.sim
+    if simulator in ("", "auto"):
+        simulator = config.get("preferences", {}).get("simulator") or "iverilog"
+    if simulator not in ("iverilog", "icarus"):
+        raise ValueError("native Windows run_sim currently supports only Icarus Verilog")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.top):
+        raise ValueError("native Windows run_sim needs a literal --top module identifier")
+    if not (args.filelist or args.source):
+        raise ValueError("native Windows run_sim needs sources or a filelist")
+    if args.seed is not None and args.seed < 0 or args.timeout_cycles is not None and args.timeout_cycles <= 0:
+        raise ValueError("seed must be nonnegative and simulation timeout cycles positive")
+    for value in args.define + args.param:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:=[A-Za-z0-9_./+=@:,-]+)?", value):
+            raise ValueError("unsupported native Icarus define or parameter syntax")
+    env = {**os.environ, "RAT_PROJECT_ROOT": str(root)}
+    binaries = []
+    for name in ("iverilog", "vvp"):
+        tool, entry = tool_configuration(config, name, "simulators")
+        if entry.get("env_source") or entry.get("license_wait_args"):
+            raise ValueError("native Icarus does not support configured shell setup or extra launcher flags")
+        binaries.append(resolve_executable(tool, root, env))
+    compiler, runtime = binaries
+    # Keep both native executables and the declared inputs in the snapshot.
+    dependencies = [str(path) for path in binaries]
+    if (root / "rat_config.json").is_file():
+        dependencies.append(str(root / "rat_config.json"))
+    settings = config.get("execution", {})
+    timeout = float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS", settings.get("timeout_seconds", 1800)))
+    stall = float(settings.get("stall_seconds", 0))
+    if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
+        raise ValueError("native Icarus time limits must be finite and valid")
+
+    def current_inputs():
+        details = {}
+        paths = source_paths(root, args.source, args.filelist, details)
+        return paths, windows_iverilog_flags(details)
+
+    _, input_flags = current_inputs()
+    parent = (root / args.outdir).resolve()
+    if not parent.is_relative_to(root) or parent == root:
+        raise ValueError("native Windows simulation output must be a subdirectory of the project")
+    # Unique directories prevent a previous build artifact or log from being
+    # mistaken for this execution and keep earlier evidence immutable.
+    outdir = parent / ("rat-win-" + uuid.uuid4().hex)
+    outdir.mkdir(parents=True, exist_ok=False)
+    artifact = outdir / args.top
+    flags = ["-g2012", "-s", args.top, *("-D" + item for item in args.define),
+             *("-P" + args.top + "." + item for item in args.param)]
+    if args.trace:
+        flags.append("-DTRACE_EN")
+    compile_argv = [str(compiler), *flags, "-o", artifact.as_posix(), *input_flags]
+    plusargs = []
+    if args.seed is not None:
+        plusargs.append(f"+seed={args.seed}")
+    if args.timeout_cycles is not None:
+        plusargs.append(f"+timeout={args.timeout_cycles}")
+    run_argv = [str(runtime), artifact.as_posix(), *(["-vcd"] if args.trace else []), *plusargs]
+    # Stable case identity excludes the newly allocated output directory.
+    context = "iverilog|" + json.dumps([str(compiler), str(runtime), flags, input_flags]) + "|-s " + args.top
+    snapshot = begin_record(argparse.Namespace(
+        root=str(root), outdir=str(outdir), tool="iverilog", top=args.top, context=context,
+        source=args.source, filelist=args.filelist, include_dir=[], dependency=dependencies,
+        artifact=[str(artifact)], run_only=False, compile_only=args.compile_only,
+        seeds="" if args.seed is None else str(args.seed), runtime_args=" ".join(plusargs),
+        runner_pid=os.getpid()))
+    compile_log, run_log = outdir / "compile.log", outdir / "run.log"
+    reasons = []
+    status = 2
+    print(f"=== run_sim.sh: iverilog | top={args.top} | outdir={outdir} ===", flush=True)
+    try:
+        print("--- Compile ---", flush=True)
+        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env)
+        if status == 0:
+            if not artifact.is_file() or artifact.stat().st_size == 0:
+                raise ValueError("compiler did not create a nonempty artifact")
+            print("--- Compile OK ---", flush=True)
+            if not args.compile_only:
+                print("--- Run ---", flush=True)
+                status = execute(run_argv, root, run_log, timeout, stall, cwd=outdir, env=env)
+    except (OSError, ValueError, KeyboardInterrupt) as exc:
+        status = 130 if isinstance(exc, KeyboardInterrupt) else 2
+        reasons.append(f"native Icarus execution failed: {exc or type(exc).__name__}")
+    try:
+        current, current_flags = current_inputs()
+        names = {str(path) for path in current}
+        names.update(str(Path(path).resolve(strict=True)) for path in dependencies)
+        if names != set(json.loads(snapshot.read_text())["sources"]) or current_flags != input_flags:
+            reasons.append("native Icarus input resolution changed during this run")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        reasons.append(f"could not rebind native Icarus inputs: {exc}")
+    combined = outdir / "evidence.log"
+    with combined.open("wb") as stream:
+        for path in (compile_log, run_log):
+            if path.is_file():
+                with path.open("rb") as log:
+                    shutil.copyfileobj(log, stream)
+                stream.write(b"\n")
+    for reason in reasons:
+        print("[run_sim] " + reason, file=sys.stderr)
+    return finish(argparse.Namespace(
+        snapshot=str(snapshot), log=str(combined), exit_code=status,
+        runtime_log="" if args.compile_only else str(run_log), seed_log=[],
+        compile_only=args.compile_only, unbound="; ".join(reasons),
+        extra={"execution_platform": "win32", "compile_argv": compile_argv,
+               "run_argv": [] if args.compile_only else run_argv, "cwd": str(outdir)},
+        label="run_sim"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1468,6 +1609,19 @@ def main() -> int:
     wrapped.add_argument("--remote-host", default="", help="host the runner executed on; its copy is hashed after the run")
     wrapped.add_argument("--remote-root", default="", help="absolute project directory on that host")
     wrapped.add_argument("argv", nargs=argparse.REMAINDER)
+    sim = sub.add_parser("simulate-iverilog", help=argparse.SUPPRESS)
+    sim.add_argument("--root", required=True)
+    sim.add_argument("--top", required=True)
+    sim.add_argument("--sim", default="")
+    sim.add_argument("--outdir", default="sim/build")
+    sim.add_argument("--source", action="append", default=[])
+    sim.add_argument("--filelist", default="")
+    sim.add_argument("--define", action="append", default=[])
+    sim.add_argument("--param", action="append", default=[])
+    sim.add_argument("--seed", type=int)
+    sim.add_argument("--timeout-cycles", type=int)
+    sim.add_argument("--trace", action="store_true")
+    sim.add_argument("--compile-only", action="store_true")
     remote = sub.add_parser("dispatch")
     remote.add_argument("--root", required=True)
     remote.add_argument("--wrapper", required=True)
@@ -1508,6 +1662,8 @@ def main() -> int:
             return clean(args, root, config)
         if args.command == "verify-run":
             return verify_run(args, root, config)
+        if args.command == "simulate-iverilog":
+            return simulate_iverilog_windows(args, root, config)
         return run(args, root, config) if args.command == "run" else dispatch(args, root, config)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         print(f"EDA execution error: {exc}", file=sys.stderr)
