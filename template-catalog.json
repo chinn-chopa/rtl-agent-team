@@ -30,8 +30,8 @@
       "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.2",
-      "sha256": "4a9c7de3ba7d060dfc2f6793c48c7424a50014f116dea2998347b804038f4e59"
+      "version": "1.0.3",
+      "sha256": "a3c6de830eb4f81eb27ca49cc187ea4e0fcbacbfc255acb19437fd7022917336"
     },
     "scripts/verify_evidence.py": {
       "version": "1.0.6",

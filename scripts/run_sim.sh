@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -182,7 +182,7 @@ native_windows_sim() {
   [[ $COMPILE_ONLY -eq 0 ]] || arguments+=(--compile-only)
   # All path arguments above are already native absolute paths. Prevent MSYS
   # from reinterpreting simulator arguments or converting them a second time.
-  MSYS2_ARG_CONV_EXCL='*' "$RUNNER_PYTHON" "$helper_native" "${arguments[@]}"
+  MSYS2_ARG_CONV_EXCL='*' "$RUNNER_PYTHON" "$helper_native" ${arguments[@]+"${arguments[@]}"}
 }
 if [[ "$NATIVE_WINDOWS" -eq 1 ]]; then
   native_windows_sim
