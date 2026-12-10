@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.8
+# rat-version: 1.0.9
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1747,7 +1747,7 @@ def regress_cocotb_windows(args, root: Path, config: dict) -> int:
         source=[], filelist=str(filelist), include_dir=[], dependency=dependencies,
         artifact=[str(artifact)], run_only=False, compile_only=False, seeds=" ".join(seeds),
         runtime_args=json.dumps(modules, sort_keys=True), runner_pid=os.getpid()))
-    seed_results, seed_logs, seed_commands, failed, attempted = {}, [], {}, [], []
+    seed_results, seed_logs, seed_commands, failed, attempted, passed_seeds = {}, [], {}, [], [], []
     reasons = []
     status = 2
     print(f"=== Native cocotb regression: {args.top}; seeds={args.seeds} ===", flush=True)
@@ -1781,7 +1781,9 @@ def regress_cocotb_windows(args, root: Path, config: dict) -> int:
                 atomic_json(outdir / f"seed_{seed}_results.json",
                             {"seed": int(seed), "module": args.module, "status": "PASS" if passed else "FAIL",
                              "runner": "local", "mode": "local", "log": str(log)})
-                if not passed:
+                if passed:
+                    passed_seeds.append(seed)
+                else:
                     failed.append(seed)
                     status = status or rc or 1
                 if len(failed) * 100 // len(attempted) > args.max_fail_rate:
@@ -1815,14 +1817,17 @@ def regress_cocotb_windows(args, root: Path, config: dict) -> int:
             shutil.copyfileobj(log, stream)
     # A missing/aborted seed never becomes a PASS. Keep failed-case identity
     # conservative if execution stopped before producing a seed verdict.
-    if len(attempted) != len(seed_logs) or len(seed_results) != len(seeds) or reasons:
+    failed = [seed for seed in attempted if seed not in passed_seeds]
+    if len(passed_seeds) != len(seeds) or reasons:
         status = status or 1
     for reason in reasons:
         print("[regression] " + reason, file=sys.stderr)
     report = outdir / ("results_" + outdir.name + ".json")
     atomic_json(report, {"mode": "local", "module": args.module, "simulator": "icarus",
-                         "seeds_total": len(seeds), "attempted": len(attempted), "passed": len(attempted) - len(failed),
+                         "timestamp": outdir.name, "seeds_total": len(seeds),
+                         "attempted": len(attempted), "passed": len(passed_seeds),
                          "failed": len(failed), "failed_seeds": [int(seed) for seed in failed],
+                         "pass_rate": f"{100 * len(passed_seeds) / len(seeds):.1f}%",
                          "not_run": len(seeds) - len(attempted), "results_dir": str(outdir)})
     print(f"Report: {report}")
     return finish(argparse.Namespace(

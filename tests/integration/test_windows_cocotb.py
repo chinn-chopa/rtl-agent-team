@@ -153,3 +153,33 @@ def test_managed_regression_wrapper(project):
     assert result.returncode == 0, result.stdout + result.stderr
     assert records(root)[-1]["verdict"] == "PASS"
     assert pending(root, root / "lib/verify_evidence.py") == 0
+
+
+def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch):
+    # The compile is real. Inject an execution error at the first seed's
+    # native process boundary to exercise the campaign's accounting.
+    import argparse
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import eda_runner
+
+    root, _, _, _ = project
+    execute = eda_runner.execute
+
+    def fail_seed(argv, *args, **kwargs):
+        if Path(argv[0]).stem.lower() == "vvp":
+            raise OSError("injected seed launch error")
+        return execute(argv, *args, **kwargs)
+
+    monkeypatch.setattr(eda_runner, "execute", fail_seed)
+    options = argparse.Namespace(sim="icarus", top="dut", module="top", test_module="test_dut",
+                                 seeds="1 2", max_fail_rate=100, tb_dir="sim",
+                                 outdir="sim/regression", filelist="rtl/files.f")
+    assert eda_runner.regress_cocotb_windows(options, root, eda_runner.configuration(root)) != 0
+    record, = records(root)
+    assert record["verdict"] == "FAIL"
+    report_path, = Path(record["outdir"]).glob("results_*.json")
+    report = json.loads(report_path.read_text())
+    assert (report["attempted"], report["passed"], report["failed"], report["not_run"]) == (1, 0, 1, 1)
+    assert report["failed_seeds"] == [1]
+    assert pending(root) == 1
