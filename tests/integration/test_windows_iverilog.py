@@ -154,3 +154,22 @@ def test_managed_template_wrapper(project):
     assert result.returncode == 0, result.stdout + result.stderr
     assert records(root)[-1]["verdict"] == "PASS"
     assert pending(root, root / "lib/verify_evidence.py") == 0
+
+
+def test_native_experiment_sequential_reuse_and_isolated_outputs(project, monkeypatch):
+    """The original wrapper owns one experiment from compile through evidence."""
+    root, _, _, _ = project
+    bench(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-1")
+    for experiment in ("trial-1", "trial-2", "trial-1"):
+        monkeypatch.setenv("RAT_EXPERIMENT_ID", experiment)
+        result = invoke(project, "--outdir", "sim/build space")
+        assert result.returncode == 0, result.stdout + result.stderr
+        record = records(root)[-1]
+        assert record["verdict"] == "PASS"
+        assert record["experiment_id"] == experiment
+        assert Path(record["outdir"]).is_relative_to(root / "experiment" / experiment / "sim/build space")
+        assert Path(record["log"]).is_file()
+    assert len({record["outdir"] for record in records(root)}) == 3
+    assert not (root / "sim/build space").exists()
+    assert pending(root) == 0
