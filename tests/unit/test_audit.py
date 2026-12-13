@@ -746,3 +746,142 @@ class TestAuditFileStructure:
         assert len(tc_matchers) == 1
         tc_commands = [h["command"] for h in tc_matchers[0]["hooks"]]
         assert any("rtl-audit-spawn-complete.sh" in c for c in tc_commands)
+
+
+_NATIVE_OWNER = "00000000-0000-4000-8000-000000000001"
+_NATIVE_OTHER = "00000000-0000-4000-8000-000000000002"
+
+
+def _native_spawn_event(root, sid=_NATIVE_OWNER, role="p4-rtl-sanity-orchestrator"):
+    return {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "PreToolUse",
+        "tool_name": "spawn_agent", "tool_use_id": "shared-call",
+        "tool_input": {"agent_type": "rtl-agent-team:" + role, "message": "fixture",
+                       "fork_context": False},
+    }
+
+
+def _native_audit_sessions(root):
+    for sid in (_NATIVE_OWNER, _NATIVE_OTHER):
+        run_hook(HOOKS_DIR / "rtl-audit-init.sh", {
+            "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+            "source": "startup", "transcript_path": None, "permission_mode": "default",
+        })
+    return root / ".rat/audit"
+
+
+def _native_spawn_snapshot(root):
+    return {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in (root / ".rat").rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("case", [
+    "foreign", "phase", "same-phase-other-skill", "child", "legacy",
+    "invalid-owner", "unowned-loop", "completed", "busy", "missing-audit", "replay",
+])
+def test_native_orchestrator_spawn_refusal_preserves_context(tmp_project, case):
+    state = tmp_project / ".rat/state"
+    audit = _native_audit_sessions(tmp_project)
+    active = {"skill": "rtl-p4-rapid-impl", "owner_session_id": _NATIVE_OWNER,
+              "active": True, "all_complete": False, "iteration": 3, "pending": "fixture"}
+    if case == "invalid-owner":
+        active["owner_session_id"] = None
+    if case == "unowned-loop":
+        active.pop("owner_session_id")
+    if case == "completed":
+        active["all_complete"] = True
+    if case not in {"missing-audit", "replay"}:
+        (state / "skill-active.json").write_text(json.dumps(active))
+    manifest = state / "spawn-context.json"
+    manifest.write_text('{"fixture":"owner manifest"}')
+    lock = tmp_project / ".rat/phase-entry.lock"
+    if case == "busy":
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        os.utime(lock, (1, 1))
+    event = _native_spawn_event(tmp_project)
+    if case == "foreign":
+        event["session_id"] = _NATIVE_OTHER
+    elif case == "phase":
+        event["tool_input"]["agent_type"] = "rtl-agent-team:p5-verify-orchestrator"
+    elif case == "same-phase-other-skill":
+        event["tool_input"]["agent_type"] = "rtl-agent-team:p4-implement-orchestrator"
+    elif case == "child":
+        event["agent_id"] = _NATIVE_OTHER
+    elif case == "legacy":
+        event.update(tool_name="Agent", tool_input={
+            "subagent_type": "rtl-agent-team:p4-rtl-sanity-orchestrator", "prompt": "fixture",
+        })
+    elif case == "missing-audit":
+        event["session_id"] = "uninitialized-native-session"
+    elif case == "replay":
+        trace = audit / _NATIVE_OWNER / "trace.jsonl"
+        with trace.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"event": "spawn_start", "tool_use_id": event["tool_use_id"],
+                                     "status": "started", "agent": "p4-rtl-sanity-orchestrator",
+                                     "spawn_api": "v1"}) + "\n")
+    before = _native_spawn_snapshot(tmp_project)
+    result = run_hook(HOOKS_DIR / "rtl-spawn-context.sh", event, env={"FLOCK_TIMEOUT": "0"})
+    assert result["hookSpecificOutput"]["permissionDecision"] == "deny", result
+    assert _native_spawn_snapshot(tmp_project) == before
+    assert lock.exists() == (case == "busy")
+
+
+def test_native_spawn_correlates_in_own_session_before_refresh(tmp_project):
+    audit = _native_audit_sessions(tmp_project)
+    state = tmp_project / ".rat/state"
+    (state / "skill-active.json").write_text(json.dumps({
+        "skill": "rtl-p4-rapid-impl", "owner_session_id": _NATIVE_OWNER,
+        "active": True, "all_complete": False,
+    }))
+    event = _native_spawn_event(tmp_project)
+    spawn = HOOKS_DIR / "rtl-spawn-context.sh"
+    complete = HOOKS_DIR / "rtl-audit-spawn-complete.sh"
+    assert run_hook(spawn, event) == {"continue": True}
+    manifest = state / "spawn-context.json"
+    assert json.loads(manifest.read_text())["pipeline"]["skill_invoked"] == "rtl-p4-rapid-impl"
+    trace_a = audit / _NATIVE_OWNER / "trace.jsonl"
+    trace_b = audit / _NATIVE_OTHER / "trace.jsonl"
+    before = _native_spawn_snapshot(tmp_project)
+    response = {"hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    foreign = run_hook(complete, {**event, **response, "session_id": _NATIVE_OTHER})
+    assert "SPAWN OK" not in foreign.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert _native_spawn_snapshot(tmp_project) == before
+    # A worker in a different session may have the same call ID, but it does
+    # not refresh the shared manifest or consume the owner's pending receipt.
+    worker = _native_spawn_event(tmp_project, _NATIVE_OTHER, "rtl-coder")
+    assert run_hook(spawn, worker) == {"continue": True}
+    assert "SPAWN OK" in run_hook(complete, {**worker, **response})["hookSpecificOutput"]["additionalContext"]
+    assert trace_a.read_bytes() == before[trace_a.relative_to(tmp_project)][0]
+    assert (manifest.read_bytes(), manifest.stat().st_mtime_ns) == before[manifest.relative_to(tmp_project)]
+    assert "SPAWN OK" in run_hook(complete, {**event, **response})["hookSpecificOutput"]["additionalContext"]
+    for trace, role in [(trace_a, "p4-rtl-sanity-orchestrator"), (trace_b, "rtl-coder")]:
+        events = [json.loads(line) for line in trace.read_text().splitlines()]
+        assert [x["event"] for x in events] == ["session_start", "spawn_start", "spawn_complete"]
+        assert [x["agent"] for x in events[1:]] == [role, role]
+        assert [x["tool_use_id"] for x in events[1:]] == ["shared-call", "shared-call"]
+
+
+def test_native_completion_refuses_linked_foreign_audit(tmp_project):
+    import shutil
+
+    audit = _native_audit_sessions(tmp_project)
+    event = _native_spawn_event(tmp_project)
+    assert run_hook(HOOKS_DIR / "rtl-spawn-context.sh", event) == {"continue": True}
+    original = audit / _NATIVE_OWNER
+    foreign = audit / _NATIVE_OTHER
+    shutil.rmtree(foreign)
+    foreign.symlink_to(original, target_is_directory=True)
+    trace = original / "trace.jsonl"
+    before = trace.read_bytes()
+    response = {**event, "hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh",
+                      {**response, "session_id": _NATIVE_OTHER})
+    assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert trace.read_bytes() == before
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh", response)
+    assert "SPAWN OK" in result["hookSpecificOutput"]["additionalContext"]

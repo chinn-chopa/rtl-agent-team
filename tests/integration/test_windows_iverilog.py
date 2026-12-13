@@ -871,3 +871,63 @@ def test_native_windows_explicit_phase_entry(project, monkeypatch):
     assert stop.get("decision") == "block", stop
     assert "remaining criteria" in stop["reason"]
     assert active.is_file(), "pending completion state must remain active"
+
+
+def test_native_windows_spawn_manifest_owner_and_trace_isolation(project):
+    root, _, _, _ = project
+    owner = "00000000-0000-4000-8000-000000000001"
+    other = "00000000-0000-4000-8000-000000000002"
+    state = root / ".rat/state"
+    for sid in (owner, other):
+        native_hook(project, "rtl-audit-init.sh", {
+            "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+            "source": "startup", "transcript_path": None, "permission_mode": "default",
+        })
+    active = state / "skill-active.json"
+    active.write_text(json.dumps({"skill": "rtl-p4-rapid-impl", "owner_session_id": owner,
+                                  "active": True, "all_complete": False, "iteration": 3}))
+    manifest = state / "spawn-context.json"
+    manifest.write_text('{"fixture":"owner manifest"}')
+    owner_trace = root / ".rat/audit" / owner / "trace.jsonl"
+    foreign_trace = root / ".rat/audit" / other / "trace.jsonl"
+
+    def snapshot():
+        return {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in (root / ".rat").rglob("*") if p.is_file()}
+
+    call = {**native_spawn_payload(root, "shared-call", "rtl-agent-team:p4-rtl-sanity-orchestrator"),
+            "hook_event_name": "PreToolUse", "session_id": owner}
+    before = snapshot()
+    denied = native_hook(project, "rtl-spawn-context.sh", {**call, "session_id": other})
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert snapshot() == before
+    accepted = native_hook(project, "rtl-spawn-context.sh", call)
+    assert accepted == {"continue": True}
+    assert json.loads(manifest.read_text())["pipeline"]["skill_invoked"] == "rtl-p4-rapid-impl"
+    after = snapshot()
+    replay = native_hook(project, "rtl-spawn-context.sh", call)
+    assert replay["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert snapshot() == after
+    response = {"hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    orphan = native_hook(project, "rtl-audit-spawn-complete.sh",
+                         {**call, **response, "session_id": other})
+    assert "SPAWN OK" not in orphan.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert snapshot() == after
+    worker = {**native_spawn_payload(root, "shared-call", "rtl-agent-team:rtl-coder"),
+              "hook_event_name": "PreToolUse", "session_id": other}
+    assert native_hook(project, "rtl-spawn-context.sh", worker) == {"continue": True}
+    assert "SPAWN OK" in native_hook(
+        project, "rtl-audit-spawn-complete.sh", {**worker, **response},
+    )["hookSpecificOutput"]["additionalContext"]
+    assert owner_trace.read_bytes() == after[owner_trace.relative_to(root)][0]
+    assert (manifest.read_bytes(), manifest.stat().st_mtime_ns) == after[manifest.relative_to(root)]
+    assert "SPAWN OK" in native_hook(
+        project, "rtl-audit-spawn-complete.sh", {**call, **response},
+    )["hookSpecificOutput"]["additionalContext"]
+    for trace in (owner_trace, foreign_trace):
+        assert [json.loads(line)["event"] for line in trace.read_text().splitlines()] == [
+            "session_start", "spawn_start", "spawn_complete",
+        ]
+    assert not (root / ".rat/phase-entry.lock").exists()

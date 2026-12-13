@@ -32,6 +32,13 @@ fi
 . "$_AUDIT_LIB"
 
 _SID=$(audit_session_id "$CWD")
+if [ "$SPAWN_MODE" = native-spawn ]; then
+  _SPAWN_SID=$(jsonu_get_root_string "$INPUT" session_id)
+  if [ -z "$_SPAWN_SID" ] || [ "$_SID" != "$_SPAWN_SID" ] ||
+     [ -L "$RAT_DIR/audit" ] || [ -L "$RAT_DIR/audit/$_SPAWN_SID" ]; then
+    emit_post_continue
+  fi
+fi
 if [ -z "$_SID" ] || [ ! -d "$RAT_DIR/audit/$_SID" ]; then
   emit_post_continue
 fi
