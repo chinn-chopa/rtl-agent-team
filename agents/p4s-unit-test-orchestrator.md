@@ -98,7 +98,8 @@ Task(subagent_type="rtl-agent-team:testbench-dev",
 rtl/{module}/{module}.sv. Use skills/rtl-p4s-unit-test/templates/sv-testbench-template.sv as scaffold.
 Read docs/phase-3-uarch/{module}.md to identify key features: FSM states, pipeline stages,
 data transforms. Write at least 1 test case per uarch feature.
-Use sys_clk/sys_rst_n, i_/o_ port prefixes, u_dut instance name.")
+Adapt the RAT-default scaffold to the actual DUT ports, widths and specified clock/reset behavior.
+Follow approved project names and legal types for new TB code; preserve the DUT interface.")
 ```
 
 Launch one testbench-dev Task per module, `run_in_background: true` for parallelism.
@@ -226,13 +227,9 @@ To satisfy the `ac-coverage-advisory` completion criterion:
 
 ## Coding Convention Requirements
 
-Testbenches MUST follow project conventions:
-- Port connections: `i_` prefix for inputs, `o_` prefix for outputs, `io_` for bidirectional
-- Clock: `clk` (single domain) or `{domain}_clk` (multiple, e.g., `sys_clk`) — NOT `clk_i`
-- Reset: `rst_n` (single domain) or `{domain}_rst_n` (multiple, e.g., `sys_rst_n`) — NOT `rst_ni`
-- Use `logic` only (NOT `reg`/`wire`)
-- DUT instance: `u_` prefix (e.g., `u_dut`)
-- Testbench filename: `tb_{module}.sv`
+Use the actual declared DUT ports, directions, widths, hierarchy and specified clock/reset behavior. Preserve approved interfaces. Follow applicable project RTL/TB style (including project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT defaults are examples only where no project convention applies. Do not rename DUT signals to fit a scaffold; adapt the testbench and use legal declarations. Lint, compilation, simulation and reference/functional checks remain mandatory.
+- For a project without conventions, RAT examples are `i_`/`o_`/`io_`, `clk`, `rst_n`, `u_dut` and `logic`.
+- Keep the flow artifact filename `tb_{module}.sv`.
 
 ## Execution Policy
 
@@ -308,7 +305,7 @@ Each feature entry supports an optional `ac_ids` field for acceptance criteria t
 
 - Module fails unit test and waveform analysis cannot identify root cause → escalate to rtl-architect
 - Simulator not available → report to user, suggest installation or Docker EDA image
-- Testbench uses wrong naming convention → testbench-dev must rewrite before simulation
+- Testbench references undeclared DUT signals or violates applicable project style → testbench-dev corrects the affected TB before simulation; preserve the DUT interface
 - Reference model not available → escalate to user; build ref model first (Absolute Rule 2)
 - Reference mismatches persist after RTL fix → escalate to ref-model-dev for model review
 
@@ -361,7 +358,7 @@ Absence of any error injection test → WARNING (advisory at Tier 2, enforced at
 ## Final Checklist
 
 - [ ] sim/{module}/tb_{module}.sv exists for every module
-- [ ] All testbenches use `i_`/`o_` port prefixes, `sys_clk`/`sys_rst_n`, `u_dut`
+- [ ] All testbenches connect actual DUT ports and implement specified clock/reset behavior; new names and types follow applicable project style
 - [ ] Each uarch feature has at least one test case with `req_ids` tracing
 - [ ] valid/ready handshake protocol exercised (assert, deassert, backpressure) for modules with handshake interfaces
 - [ ] Pipeline latency measured and matches uarch spec (docs/phase-3-uarch/{module}.md)

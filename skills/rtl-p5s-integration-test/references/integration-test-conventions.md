@@ -4,16 +4,18 @@ A quick reference for `rtl-p5s-integration-test`. Stays under 150 lines so it ca
 
 ## 1. Naming & output structure
 
+Match actual declared DUT interfaces and domain clock/reset semantics. Follow approved project style for new code (see `systemverilog`); the names in the example column are RAT defaults only. Adapt scaffolds, not existing RTL interfaces. Artifact paths remain the flow contract.
+
 | Element | Convention | Example |
 |---------|-----------|---------|
 | Integration TB | `sim/top/integration_tb.sv` (based on template) | |
 | Results JSON | `sim/top/integration_results.json` | |
 | Integration report | `reviews/phase-5-verify/integration-test-report.md` | |
 | TB scaffold | `templates/integration-tb-template.sv` | |
-| Top-level instance | `u_dut_top` | |
-| Port prefix | `i_/o_/io_` per project convention | see `.claude/rules/rtl-coding-conventions.md` |
-| Clock naming | `{domain}_clk` for multi-domain; `clk` for single | |
-| Reset naming | `{domain}_rst_n` (active-low async) | |
+| Top-level instance | Approved project instance name | RAT fallback: `u_dut_top` |
+| Ports | Actual declared names, widths and directions | RAT fallback: `i_/o_/io_` |
+| Clock | Actual domain clock and connections | RAT fallback: `{domain}_clk` or `clk` |
+| Reset | Specified domain, polarity and synchronization | RAT active-low naming example: `{domain}_rst_n` |
 
 This is **Tier 4** testing. Tier ordering:
 ```
