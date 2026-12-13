@@ -141,7 +141,10 @@ skill is the resolution path for those markers:
   successful edit after re-validating the changed specifications and downstream
   artifacts. Include evidence from the revised contracts. The edit-tracker
   resolves the phase markers only when the report is strictly newer than every
-  active marker. For paired tool events the report must actually change, without
+  active marker. Marker refresh and resolution share the existing portable
+  kernel lock; a busy or invalid resolver lock does not authorize clearing.
+  If marker tracking cannot run, stop downstream work and recover state.
+  For paired tool events the report must actually change, without
   a simultaneous measured RTL or upstream specification edit.
 - **On Verdict: FAIL**: keep the markers. They stay until findings are fixed and a
   re-run of this skill passes.

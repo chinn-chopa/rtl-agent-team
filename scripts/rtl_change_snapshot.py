@@ -11,6 +11,7 @@ import sys
 import time
 
 from verify_evidence import atomic_json, digest, source_digest
+from rat_file_lock import locked_file
 
 
 EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
@@ -168,13 +169,55 @@ def plain_stat(path, directory=False):
     return info
 
 
-def resolve_validation(root, state):
-    """Clear the documented phase markers only for a newer canonical PASS.
+def p5a_fresh(root, state):
+    """P5A closure must be newer than tracked changes, even after receipt retirement."""
+    plain_stat(state.parent, directory=True)
+    plain_stat(state, directory=True)
+    closed = plain_stat(state / "p5a-state.json").st_mtime_ns
+    try:
+        edited = plain_stat(state / "p5a-rtl-changed").st_mtime_ns
+    except FileNotFoundError:
+        pass
+    else:
+        if edited >= closed:
+            return 1
+    for track in state.glob("rtl-modified-files*.txt"):
+        plain_stat(track)
+        for name in track.read_text(encoding="utf-8").splitlines():
+            if not name.strip():
+                continue
+            # Missing/deleted or unsafe tracked files are not proof of freshness.
+            if plain_stat(root / name).st_mtime_ns >= closed:
+                return 1
+    return 0
 
-    This checks report freshness and provenance of the write event, not the
-    engineering truth of the validator's findings. It assumes sequential
-    validation/edit events in a trusted local project.
-    """
+
+def mark_cascade(state, phase):
+    """Refresh a stale marker under the same kernel lock as its resolver."""
+    plain_stat(state.parent, directory=True)
+    plain_stat(state, directory=True)
+    with locked_file(state / "spec-cascade.lock"):
+        marker = state / f"spec-cascade-stale-p{phase}"
+        try:
+            plain_stat(marker)
+            result = "refreshed"
+        except FileNotFoundError:
+            result = "created"
+        marker.touch()
+        print(result)
+    return 0
+
+
+def resolve_validation(root, state):
+    """Serialize marker clearing against all cooperating marker refreshes."""
+    plain_stat(state.parent, directory=True)
+    plain_stat(state, directory=True)
+    with locked_file(state / "spec-cascade.lock", blocking=False):
+        return _resolve_validation(root, state)
+
+
+def _resolve_validation(root, state):
+    """Check report freshness, not the engineering truth of its findings."""
     report = root / VALIDATION_REPORT
     plain_stat(report.parent, directory=True)
     plain_stat(state.parent, directory=True)
@@ -215,6 +258,10 @@ if __name__ == "__main__":
         root, state = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
         if sys.argv[3:] == ["--resolve-validation"]:
             sys.exit(resolve_validation(root, state))
+        if sys.argv[3:] == ["--p5a-freshness"]:
+            sys.exit(p5a_fresh(root, state))
+        if len(sys.argv) == 5 and sys.argv[3] == "--mark-cascade" and sys.argv[4] in ("1", "2", "3"):
+            sys.exit(mark_cascade(state, int(sys.argv[4])))
         sys.exit(main(root, state))
     except (OSError, ValueError, TypeError, AttributeError):
         sys.exit(1)

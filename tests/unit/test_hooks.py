@@ -5365,3 +5365,57 @@ def test_measured_codex_mixed_patch_tracks_hdl_and_phase_documents(tmp_project):
     run_hook(hook, {**payload, "hook_event_name": "PreToolUse"})
     assert run_hook(hook, {**payload, "hook_event_name": "PostToolUse"}) == {"continue": True}
     assert marker.stat().st_mtime == 1000000
+
+
+def test_cascade_competing_refresh_is_not_lost(tmp_project, monkeypatch):
+    """Force an edit hook to wait at the resolver's final unlink seam."""
+    import importlib.util
+    import threading
+
+    scripts = REPO_ROOT / "scripts"
+    monkeypatch.syspath_prepend(str(scripts))
+    spec = importlib.util.spec_from_file_location("cascade_regression", scripts / "rtl_change_snapshot.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    state = tmp_project / ".rat/state"
+    marker = state / "spec-cascade-stale-p3"
+    marker.touch()
+    os.utime(marker, (1000000, 1000000))
+    report = tmp_project / "reviews/cross-phase-contract-validation.md"
+    report.parent.mkdir()
+    report.write_text("- Verdict: PASS\n")
+    os.utime(report, (1000002, 1000002))
+    original_unlink = Path.unlink
+    attempted = threading.Event()
+    finished = threading.Event()
+    errors = []
+    worker = None
+
+    def refresh():
+        attempted.set()
+        try:
+            module.mark_cascade(state, 3)
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+
+    def competing_unlink(path, *args, **kwargs):
+        nonlocal worker
+        if path == marker:
+            worker = threading.Thread(target=refresh, daemon=True)
+            worker.start()
+            assert attempted.wait(2)
+            assert not finished.wait(0.2), "refresh bypassed the resolver lock"
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", competing_unlink)
+    try:
+        assert module.resolve_validation(tmp_project, state) == 0
+    finally:
+        if worker is not None:
+            worker.join(5)
+    assert not errors, errors
+    assert finished.is_set()
+    assert marker.is_file() and marker.stat().st_mtime_ns > report.stat().st_mtime_ns

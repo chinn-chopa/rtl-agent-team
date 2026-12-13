@@ -39,6 +39,7 @@ ratu_safe_tree() {
 # Atomic replacement also refuses a linked target. Call with data on stdin.
 ratu_state_write() {
   [ ! -L "$1" ] || return 1
+  [ ! -e "$1" ] || [ -f "$1" ] || return 1
   _RSW_TMP=$(mktemp "${1}.XXXXXX") || return 1
   if cat > "$_RSW_TMP" && mv -f "$_RSW_TMP" "$1"; then return 0; fi
   rm -f "$_RSW_TMP"

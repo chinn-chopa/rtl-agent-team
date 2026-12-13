@@ -69,37 +69,11 @@ if [ "$HOOK_EVENT" != "PostToolUse" ] && [ "$SHORT_NAME" = "rtl-p5b-silicon-vali
     emit_block "$MSG"
   fi
 
-  # Staleness guard: if tracked RTL files were modified after P5A PASS, re-run P5A.
-  # Aggregate all tracking files: global + session-specific (team mode) + fallback
-  _P5B_STATE_DIR="$RAT_DIR/state"
-  _P5B_COMBINED=$(cat "$_P5B_STATE_DIR"/rtl-modified-files*.txt 2>/dev/null | sort -u)
-  P5A_MTIME=$(get_mtime_epoch "$P5A_STATE")
-  if [ -n "$P5A_MTIME" ] && [ -n "$_P5B_COMBINED" ]; then
-    LATEST_RTL_MTIME=""
-    while IFS= read -r TRACKED_PATH; do
-      [ -z "$TRACKED_PATH" ] && continue
-      case "$TRACKED_PATH" in
-        /*) RTL_FILE="$TRACKED_PATH" ;;
-        *) RTL_FILE="$CWD/$TRACKED_PATH" ;;
-      esac
-      [ -f "$RTL_FILE" ] || continue
-      RTL_MTIME=$(get_mtime_epoch "$RTL_FILE")
-      [ -z "$RTL_MTIME" ] && continue
-
-      if [ -z "$LATEST_RTL_MTIME" ] || [ "$RTL_MTIME" -gt "$LATEST_RTL_MTIME" ]; then
-        LATEST_RTL_MTIME="$RTL_MTIME"
-      fi
-    done <<_P5B_TRACK_EOF
-$_P5B_COMBINED
-_P5B_TRACK_EOF
-
-    if [ -n "$LATEST_RTL_MTIME" ] && [ "$LATEST_RTL_MTIME" -gt "$P5A_MTIME" ]; then
-      MSG="[P5B Gate BLOCKED] RTL changes detected after P5A PASS (stale functional closure). Ask the user whether to re-run /rtl-agent-team:rtl-p5a-functional-closure now."
-      if [ -n "$SETUP_HINT" ]; then
-        MSG="$MSG $SETUP_HINT"
-      fi
-      emit_block "$MSG"
-    fi
+  # Track retirement is not P5A closure. Check nanosecond freshness and
+  # the persistent RTL edit watermark, including missing tracked files.
+  P5A_PY=$(jsonu_python) || P5A_PY=""
+  if [ -z "$P5A_PY" ] || ! "$P5A_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$RAT_DIR/state" --p5a-freshness; then
+    emit_block "[P5B Gate BLOCKED] RTL changes or unverifiable tracking after P5A PASS (stale functional closure). Ask the user whether to re-run /rtl-agent-team:rtl-p5a-functional-closure now."
   fi
 fi
 
@@ -118,6 +92,77 @@ fi
 # A resumed native action revalidates prerequisites, but must not reset its phase.
 if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ] && [ "${2:-}" = "--preflight-only" ]; then
   emit_continue "$SETUP_HINT"
+fi
+
+TEMPLATE=""
+TARGET=""
+case "$SHORT_NAME" in
+  rtl-p4-rapid-impl)
+    TEMPLATE="$PLUGIN_ROOT/skills/rtl-p4-rapid-impl-policy/templates/p4-state.json"
+    TARGET="$RAT_DIR/state/p4-state.json"
+    ;;
+  rtl-p5a-functional-closure)
+    TEMPLATE="$PLUGIN_ROOT/skills/rtl-p5a-functional-closure-policy/templates/p5a-state.json"
+    TARGET="$RAT_DIR/state/p5a-state.json"
+    ;;
+  rtl-p5b-silicon-validation)
+    TEMPLATE="$PLUGIN_ROOT/skills/rtl-silicon-validation-policy/templates/p5b-state.json"
+    TARGET="$RAT_DIR/state/p5b-state.json"
+    ;;
+  *) ;;
+esac
+
+
+_bootstrap_failure() {
+  if [ "$HOOK_EVENT" = RatExplicitSkillEntry ]; then
+    printf '%s\n' "[RAT phase entry] $1; phase initialization incomplete. Inspect state before retrying." >&2
+    exit 2
+  fi
+  emit_continue "$SETUP_HINT [RAT] $1"
+}
+
+# Validate native write targets and required template before mutating any
+# phase state. In particular mv must never treat a state file as a directory.
+if [ "$HOOK_EVENT" = RatExplicitSkillEntry ]; then
+  BOOTSTRAP_PY=$(jsonu_python) || _bootstrap_failure "Python is required for phase state validation"
+  if ! "$BOOTSTRAP_PY" - "$RAT_DIR/state" "$TARGET" "$TEMPLATE" <<'PY'
+import json
+from pathlib import Path
+import stat
+import sys
+
+
+def regular(path, missing=False):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if missing:
+            return False
+        raise
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+        raise ValueError(f"not a regular unlinked file: {path}")
+    return True
+
+
+try:
+    state = Path(sys.argv[1])
+    for name in ("compliance-state.json", "compliance-report.json", "spawn-context.json", "skill-active.json"):
+        regular(state / name, missing=True)
+    if sys.argv[2]:
+        target = Path(sys.argv[2])
+        source = target if regular(target, missing=True) else Path(sys.argv[3])
+        regular(source)
+        content = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(content, dict) or content.get("phase") != target.name.split("-", 1)[0]:
+            raise ValueError("invalid phase template/state")
+except (OSError, ValueError, TypeError) as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    _bootstrap_failure "invalid phase state target or template"
+  fi
 fi
 
 # Compliance state bootstrap — iron requirement paths per phase
@@ -152,17 +197,20 @@ if [ -f "$CWD/.claude/rules/rtl-coding-conventions.md" ] || [ -f "$HOME/.claude/
     esac
 
     if [ -n "$_cs_upstream" ]; then
-      mkdir -p "$RAT_DIR/state"
-      cat > "$_CS_FILE" << _CS_EOF
+      mkdir -p "$RAT_DIR/state" || _bootstrap_failure "could not create phase state directory"
+      if ! ratu_state_write "$_CS_FILE" << _CS_EOF
 {
   "phase": "$SHORT_NAME",
   "upstream_iron_paths": $_cs_upstream,
   "open_requirements_path": "$_cs_open"
 }
 _CS_EOF
+      then
+        _bootstrap_failure "could not write compliance state"
+      fi
       # New phase: invalidate any prior-phase compliance-report.json so the
       # completion gate cannot auto-satisfy compliance-pass from an upstream run.
-      rm -f "$RAT_DIR/state/compliance-report.json" 2>/dev/null || true
+      rm -f "$RAT_DIR/state/compliance-report.json" 2>/dev/null || _bootstrap_failure "could not invalidate prior compliance report"
     fi
   elif [ -f "$_CS_FILE" ]; then
     # Same-phase re-invocation: content is still correct. Refresh the marker
@@ -170,8 +218,8 @@ _CS_EOF
     # must produce a fresh report rather than reusing the last run's PASS.
     # (Deleting the report — not just comparing mtimes — avoids the same-second
     # boundary where a prior report and the touched marker share a timestamp.)
-    touch "$_CS_FILE" 2>/dev/null || true
-    rm -f "$RAT_DIR/state/compliance-report.json" 2>/dev/null || true
+    touch "$_CS_FILE" 2>/dev/null || _bootstrap_failure "could not refresh compliance state"
+    rm -f "$RAT_DIR/state/compliance-report.json" 2>/dev/null || _bootstrap_failure "could not invalidate prior compliance report"
   fi
 fi
 
@@ -181,6 +229,8 @@ sctx_write_manifest "$CWD" "$SHORT_NAME"
 SCTX_RC=$?
 if [ "$SCTX_RC" -eq 0 ]; then
   SCTX_MSG=$(sctx_summary "$CWD")
+elif [ "$HOOK_EVENT" = RatExplicitSkillEntry ]; then
+  _bootstrap_failure "could not write spawn manifest"
 fi
 if [ -n "$SCTX_MSG" ]; then
   if [ -n "$SETUP_HINT" ]; then
@@ -195,38 +245,21 @@ if [ ! -f "$CWD/.claude/rules/rtl-coding-conventions.md" ] && [ ! -f "$HOME/.cla
   emit_continue "$SETUP_HINT"
 fi
 
-TEMPLATE=""
-TARGET=""
-case "$SHORT_NAME" in
-  rtl-p4-rapid-impl)
-    TEMPLATE="$PLUGIN_ROOT/skills/rtl-p4-rapid-impl-policy/templates/p4-state.json"
-    TARGET="$RAT_DIR/state/p4-state.json"
-    ;;
-  rtl-p5a-functional-closure)
-    TEMPLATE="$PLUGIN_ROOT/skills/rtl-p5a-functional-closure-policy/templates/p5a-state.json"
-    TARGET="$RAT_DIR/state/p5a-state.json"
-    ;;
-  rtl-p5b-silicon-validation)
-    TEMPLATE="$PLUGIN_ROOT/skills/rtl-silicon-validation-policy/templates/p5b-state.json"
-    TARGET="$RAT_DIR/state/p5b-state.json"
-    ;;
-  *)
-    emit_continue "$SETUP_HINT"
-    ;;
-esac
 
 # Resume-friendly: never overwrite existing state.
+[ -n "$TARGET" ] || emit_continue "$SETUP_HINT"
 if [ -f "$TARGET" ]; then
   emit_continue "$SETUP_HINT"
 fi
 
 if [ ! -f "$TEMPLATE" ]; then
+  [ "$HOOK_EVENT" != RatExplicitSkillEntry ] || _bootstrap_failure "phase template missing"
   emit_continue "$SETUP_HINT"
 fi
 
-mkdir -p "$(dirname "$TARGET")"
+mkdir -p "$(dirname "$TARGET")" || _bootstrap_failure "could not create phase state directory"
 TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%S+00:00)
-sed "s/{{TIMESTAMP}}/${TIMESTAMP}/g" "$TEMPLATE" > "$TARGET.tmp"
-mv "$TARGET.tmp" "$TARGET"
+PHASE_JSON=$(sed "s/{{TIMESTAMP}}/${TIMESTAMP}/g" "$TEMPLATE") || _bootstrap_failure "could not render phase template"
+printf '%s\n' "$PHASE_JSON" | ratu_state_write "$TARGET" || _bootstrap_failure "could not write phase state"
 
 emit_continue "$SETUP_HINT"

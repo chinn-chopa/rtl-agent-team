@@ -62,6 +62,7 @@ def test_multifile_patch_tracks_changes_and_blocks_stop(tmp_project):
     tracked = (state / "rtl-modified-files.txt").read_text().splitlines()
     assert set(tracked) == {"rtl/dut.sv", "rtl/helper.v", "rtl/old name.sv", "rtl/new name.sv", "rtl/removed.v"}
     assert not (state / "rtl-verify-waiver").exists()
+    assert (state / "p5a-rtl-changed").is_file(), "P5A freshness survives verification receipt retirement"
     stop = run_hook(HOOKS_DIR / "rtl-verify-stop-gate.sh", {"cwd": str(tmp_project)})
     assert stop["decision"] == "block"
     for name in ("rtl/dut.sv", "rtl/helper.v", "rtl/new name.sv"):

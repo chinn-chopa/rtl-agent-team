@@ -125,6 +125,13 @@ _setup_tracking() {
 # Accepts newline-separated file paths via $1.
 _track_and_invalidate() {
   _TI_FILES="$1"
+  # Ordinary functional verification can retire the track list but cannot
+  # establish a new P5A functional closure. Keep this edit watermark.
+  _TI_CLOSURE="$STATE_DIR/p5a-rtl-changed"
+  if [ -L "$_TI_CLOSURE" ] || { [ -e "$_TI_CLOSURE" ] && [ ! -f "$_TI_CLOSURE" ]; } ||
+     ! touch "$_TI_CLOSURE"; then
+    printf '%s\n' "[RAT] Cannot persist P5A edit watermark; inspect state before any P5B handoff." >&2
+  fi
   if acquire_lock "$TRACK_FILE"; then
     rm -f "$STATE_DIR/rtl-verify-done" "$STATE_DIR/rtl-verify-waiver"
     printf '%s\n' "$_TI_FILES" | while IFS= read -r _ti_f; do
@@ -184,15 +191,15 @@ _phase_document_change() {
         _CASCADE_SEV="WARNING"
         case "$FILE_PATH" in *.json) _CASCADE_SEV="CRITICAL" ;; esac
         mkdir -p "$STATE_DIR"
-        _CASCADE_MARKER="$STATE_DIR/spec-cascade-stale-p${_CASCADE_PHASE}"
-        if [ -f "$_CASCADE_MARKER" ]; then
-          # Noise mitigation: marker already set for this phase → refresh its
-          # mtime silently. The [SPEC CASCADE] warning is emitted only on the
-          # stale transition edge (marker creation), not on every doc edit.
-          touch "$_CASCADE_MARKER"
+        # The writer waits for the short kernel-locked resolver. A resolver
+        # unable to acquire the lock never clears markers. No unlocked refresh.
+        if _CASCADE_PY=$(rat_select_python 2>/dev/null) &&
+           _CASCADE_RESULT=$("$_CASCADE_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$STATE_DIR" --mark-cascade "$_CASCADE_PHASE"); then
+          if [ "$_CASCADE_RESULT" = created ]; then
+            _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
+          fi
         else
-          touch "$_CASCADE_MARKER"
-          _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
+          _CASCADE_WARN="[SPEC CASCADE CRITICAL] Could not record stale state under the shared lock. Stop downstream dispatch and recover the state before validation."
         fi
       fi
     fi

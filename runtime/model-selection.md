@@ -61,6 +61,11 @@ On Windows use the existing Git Bash runtime. Keep the host-provided
 permission grant. Use the actual command exit status: on nonzero, report the
 reason and stop phase dispatch (including delegation). A successful new entry
 initializes existing phase/completion state; it is not an EDA verdict.
+A failed bootstrap write or invalid required target/template refuses entry before
+completion activation. Inspect partially initialized state and repair the reported
+failure before retrying; no incomplete bootstrap is a successful entry. P5B
+checks nanosecond freshness against tracked RTL and the persistent P5A edit
+watermark, which functional-verification receipt retirement does not clear.
 If the response says RESUMED, continue the existing owner's pending work;
 do not dispatch another orchestrator or restart the phase. A foreign or
 unverified owner is refused. An interrupted entry lock must be checked

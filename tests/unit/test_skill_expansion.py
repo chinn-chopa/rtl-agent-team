@@ -138,7 +138,7 @@ def test_unrelated_or_failed_events_cannot_activate_skill(tmp_project, expansion
         assert {p.name: p.read_bytes() for p in state.iterdir()} == before, hook
 
 
-def native_entry(project, skill, session="00000000-0000-4000-8000-000000000001"):
+def native_entry(project, skill, session="00000000-0000-4000-8000-000000000001", plugin_root=REPO_ROOT):
     """Explicit command from a running skill; not a fabricated host hook."""
     marker = project / ".claude/rules/rtl-coding-conventions.md"
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -146,12 +146,12 @@ def native_entry(project, skill, session="00000000-0000-4000-8000-000000000001")
     env = {
         **os.environ,
         "HOME": str(project / "home"),
-        "CLAUDE_PLUGIN_ROOT": str(REPO_ROOT),
+        "CLAUDE_PLUGIN_ROOT": str(plugin_root),
         "RAT_PROJECT_ROOT": str(project),
         "CODEX_THREAD_ID": session,
     }
     return subprocess.run(
-        ["sh", str(HOOKS_DIR / "rtl-skill-expansion.sh"), "--native-entry", skill],
+        ["sh", str(plugin_root / "hooks/rtl-skill-expansion.sh"), "--native-entry", skill],
         cwd=project, env=env, input="", text=True, capture_output=True, timeout=30,
     )
 
@@ -407,3 +407,103 @@ def test_native_owner_completion_releases_phase_for_next_session(tmp_project):
     assert second.returncode == 0, second.stdout + second.stderr
     assert json.loads(active.read_text())["owner_session_id"] == other
     assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+@pytest.mark.parametrize("short,target", [
+    ("rtl-p4-rapid-impl", "p4-state.json"),
+    ("rtl-p5b-silicon-validation", "p5b-state.json"),
+])
+@pytest.mark.parametrize("bad", ["target", "manifest", "report", "compliance"])
+def test_native_entry_refuses_nonregular_bootstrap_targets(tmp_project, short, target, bad):
+    state = tmp_project / ".rat/state"
+    if short == "rtl-p5b-silicon-validation":
+        (state / "p5a-state.json").write_text('{"gates":{"p5a_exit":{"verdict":"pass"}}}')
+    path = state / {"target": target, "manifest": "spawn-context.json",
+                    "report": "compliance-report.json", "compliance": "compliance-state.json"}[bad]
+    path.mkdir()
+    before = {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()}
+    result = native_entry(tmp_project, "rtl-agent-team:" + short)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "ACTIVATED" not in result.stdout
+    assert not (state / "skill-active.json").exists()
+    assert path.is_dir() and not list(path.iterdir())
+    assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == before
+
+
+@pytest.mark.parametrize("short,policy,target", [
+    ("rtl-p4-rapid-impl", "rtl-p4-rapid-impl-policy", "p4-state.json"),
+    ("rtl-p5b-silicon-validation", "rtl-silicon-validation-policy", "p5b-state.json"),
+])
+@pytest.mark.parametrize("fault", ["missing-template", "invalid-template", "failed-write"])
+def test_native_entry_bootstrap_error_never_activates(tmp_project, short, policy, target, fault):
+    import shutil
+
+    stage = tmp_project / "staged-plugin"
+    shutil.copytree(REPO_ROOT / "hooks", stage / "hooks")
+    shutil.copytree(REPO_ROOT / "scripts", stage / "scripts")
+    shutil.copytree(REPO_ROOT / "skills" / short, stage / "skills" / short)
+    shutil.copytree(REPO_ROOT / "skills" / policy, stage / "skills" / policy)
+    shutil.copy2(REPO_ROOT / "skill-completion-criteria.json", stage)
+    template = stage / "skills" / policy / "templates" / target
+    if fault == "missing-template":
+        template.unlink()
+    elif fault == "invalid-template":
+        template.write_text("invalid JSON")
+    else:
+        helper = stage / "hooks/lib/rat-dir-util.sh"
+        content = helper.read_text()
+        assert "ratu_state_write() {\n" in content
+        helper.write_text(content.replace("ratu_state_write() {\n",
+            'ratu_state_write() {\n  case "$1" in */' + target + ') return 1 ;; esac\n', 1))
+    state = tmp_project / ".rat/state"
+    if short == "rtl-p5b-silicon-validation":
+        (state / "p5a-state.json").write_text('{"gates":{"p5a_exit":{"verdict":"pass"}}}')
+    result = native_entry(tmp_project, "rtl-agent-team:" + short, plugin_root=stage)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "ACTIVATED" not in result.stdout
+    assert not (state / "skill-active.json").exists()
+    assert not (state / target).exists()
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("change", ["delete", "same-second", "equal", "retired"])
+def test_native_p5b_requires_fresh_p5a_after_tracked_changes(tmp_project, resume, change):
+    state = tmp_project / ".rat/state"
+    p5a = state / "p5a-state.json"
+    p5a.write_text('{"gates":{"p5a_exit":{"verdict":"pass"}}}')
+    rtl = tmp_project / "rtl/top.sv"
+    rtl.parent.mkdir()
+    rtl.write_text("module top; endmodule\n")
+    skill = "rtl-agent-team:rtl-p5b-silicon-validation"
+    if resume:
+        first = native_entry(tmp_project, skill)
+        assert first.returncode == 0, first.stdout + first.stderr
+    os.utime(p5a, ns=(1000000100000000, 1000000100000000))
+    rtl.write_text("module changed; endmodule\n")
+    os.utime(rtl, ns=(1000000900000000, 1000000900000000))
+    track = state / "rtl-modified-files.txt"
+    track.write_text("rtl/top.sv\n")
+    if change == "delete":
+        rtl.unlink()
+    elif change == "equal":
+        os.utime(rtl, ns=(1000000100000000, 1000000100000000))
+    elif change == "retired":
+        run_hook(HOOKS_DIR / "rtl-edit-tracker.sh", {
+            "cwd": str(tmp_project), "file_path": str(rtl),
+        })
+        track.unlink()
+        assert (state / "p5a-rtl-changed").is_file()
+    before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.iterdir() if p.is_file()}
+    result = native_entry(tmp_project, skill)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "P5A" in result.stdout + result.stderr
+    assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.iterdir() if p.is_file()} == before
+    # Fresh closure fixture; a deleted input must also be reconciled.
+    if change == "delete":
+        rtl.write_text("module repaired; endmodule\n")
+    latest = max(p.stat().st_mtime_ns for p in (rtl, *(state.glob("p5a-rtl-changed"))))
+    os.utime(p5a, ns=(latest + 2_000_000_000, latest + 2_000_000_000))
+    fixed = native_entry(tmp_project, skill)
+    assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+    assert ("RESUMED" if resume else "ACTIVATED") in fixed.stdout
