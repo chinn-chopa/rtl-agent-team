@@ -360,9 +360,17 @@ generation. A drained ID can be reused only with its original directory; a
 removed ID must create its directory exclusively under the lock. A stale
 drain receipt never authorizes a replacement namespace.
 Existing namespaces without a native receipt and aborted owners cannot be
-reused automatically; choose a fresh ID. Recovery of uncertain namespaces
-requires a separately qualified positive proof of process-tree termination;
-there is no force-delete or age-based override. POSIX local cleanup preserves
+reused automatically. On native Windows with a local/auto backend,
+`recover --root <project> --experiment <id>` explicitly recovers a stranded
+"active" receipt: after acquiring the same persistent lock, it validates the
+receipt and directory generation and changes only the receipt to "drained".
+An active receipt positively excludes an outstanding native tool invocation
+under the ownership protocol. An already drained receipt is an idempotent
+success. Recovery does not delete results, resume the interrupted campaign,
+or publish verification evidence. Unknown, replaced, removed or "executing"
+namespaces are not recovered by this command. Choose a fresh ID if the
+process-tree drain cannot be established; there is no force-delete or
+age-based override. POSIX local cleanup preserves
 .rat-locks and its associated native IDs; simultaneous mixed-host writers
 are not supported.
 

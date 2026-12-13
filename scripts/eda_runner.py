@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.15
+# rat-version: 1.0.16
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1273,6 +1273,31 @@ def locked_experiments(root: Path) -> list[str]:
     return locked
 
 
+def recover_windows_experiment(args, root: Path, config: dict) -> int:
+    """Recover only a stranded owner whose receipt excludes outstanding tools."""
+    if os.name != "nt" or backend(config) not in ("auto", "local"):
+        raise ValueError("experiment recovery requires native Windows and a local backend")
+    name = args.experiment
+    lock = windows_experiment_lock(root, name)
+    directory = root / "experiment" / name
+    if not os.path.lexists(lock):
+        raise ValueError(f"no native ownership lock: {name}")
+    with locked_file(lock, blocking=False):
+        state = lock.with_suffix(".state.json")
+        previous = read_windows_experiment_state(state, directory)
+        if previous == "drained":
+            return 0
+        if previous != "active":
+            raise ValueError(f"process-tree drain not confirmed: {name}")
+        # The same lock excludes any live protocol participant. The validated
+        # active receipt predates a tool launch or follows a confirmed empty
+        # Job Object, so there is no outstanding invocation to recover.
+        # This is not a successful verification or evidence publication.
+        write_windows_experiment_state(state, directory, "drained")
+    print(f"recovered local experiment ownership: {name}", file=sys.stderr)
+    return 0
+
+
 def clean_windows_experiments(args, root: Path, config: dict, names: list[str]) -> int:
     if not args.local or backend(config) not in ("auto", "local"):
         raise ValueError("native Windows cleanup requires a local backend and --local")
@@ -2098,6 +2123,9 @@ def main() -> int:
     tidy.add_argument("--experiment", action="append")
     tidy.add_argument("--all", action="store_true")
     tidy.add_argument("--local", action="store_true")
+    recovery = sub.add_parser("recover", help="recover stranded native experiment ownership without deleting results")
+    recovery.add_argument("--root", required=True)
+    recovery.add_argument("--experiment", required=True)
     pull = sub.add_parser("fetch", help="pull results of an earlier remote run into experiment/<id>/")
     pull.add_argument("--root", required=True)
     pull.add_argument("--experiment", required=True)
@@ -2182,6 +2210,8 @@ def main() -> int:
             return fetch(args, root, config)
         if args.command == "clean":
             return clean(args, root, config)
+        if args.command == "recover":
+            return recover_windows_experiment(args, root, config)
         if args.command == "verify-run":
             return verify_run(args, root, config)
         if args.command == "simulate-iverilog":
