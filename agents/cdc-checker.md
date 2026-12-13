@@ -33,8 +33,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - RAT default prefers `logic`; check the actual project's legal declarations
     - Instance prefix: `u_` (e.g., `u_fifo`), generate block prefix: `gen_` (e.g., `gen_stage`)
 
-    When identifying clock domains, expect `clk` (single domain) or `{domain}_clk` (multiple domains,
-    e.g., `sys_clk`, `fast_clk`). Reset signals follow `rst_n` or `{domain}_rst_n` (e.g., `sys_rst_n`).
+    Identify every clock and reset domain from actual declared ports, sequential logic, generated/gated clocks,
+    constraints and connected hierarchy; trace to the source and verify polarity and synchronization against the design contract.
+    Do not infer domain membership from spelling, or omit a domain because its name differs from a RAT default.
   </Role>
 
   <Success_Criteria>

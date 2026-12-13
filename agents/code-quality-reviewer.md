@@ -119,13 +119,13 @@ FAIL:        Any FAIL-level violation exists
      c. Find magic numbers (numeric literals not 0, 1, or defined parameter/localparam)
      d. Check convention compliance:
          - Ports, clocks, resets, instances, generate labels and types: approved project style; RAT fallback only where no project rule applies.
-        - No CamelCase
+        - Identifier casing and parameter/localparam names: check the approved project style; snake_case/ALL_CAPS only as RAT fallback when no project convention applies.
      e. Count parameterized vs hardcoded bit-widths
      f. Check reset coverage of all `always_ff` registers
      g. Verify FSM encoding uses `typedef enum`
 
   4. **Cross-module analysis:**
-     - Compare naming for same concepts across modules
+     - Compare naming for same concepts across modules against the approved project rules; established interface mappings may legitimately differ in spelling
      - Compare FSM coding patterns
      - Compare interface patterns (valid/ready signal naming, handshake structure)
      - Detect code duplication (similar >10-line blocks)

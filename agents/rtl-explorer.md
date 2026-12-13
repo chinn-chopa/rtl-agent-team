@@ -53,7 +53,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   <Investigation_Protocol>
     1. Glob all *.sv, *.v files in rtl/ and subdirectories.
     2. For each file, grep for `module` declarations to build the module inventory.
-    3. For each module, grep for instantiation patterns (`module_name u_name`) to build the hierarchy.
+    3. For each declared module, find candidate references by module type, then confirm actual instantiations and connections from RTL or available elaboration/LSP. Include parameterized, multiline and generated instances regardless of instance name; report unresolved hierarchy rather than guessing.
     4. Read each module's port list to map inter-module connections.
     5. Trace clock signals: trace actual clock port connections across the hierarchy using declared interfaces and clock constraints; do not filter out alternative project names.
     6. Identify all unique clock signals (e.g., sys_clk, pixel_clk); trace each to its source (input port or clock generator).
@@ -71,17 +71,16 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     Useful grep patterns:
     ```bash
-    # Find all module declarations
-    grep -rn "^module " rtl/ --include="*.sv"
+    # Find candidate module declarations; confirm by reading source/filelist
+    grep -rnE --include="*.sv" --include="*.v" "^[[:space:]]*module[[:space:]]+" rtl/
 
-    # Find all instantiations of a specific module
-    grep -rn "module_name\s\+u_" rtl/ --include="*.sv"
+    # Find candidate references to a known module type; inspect complete statements
+    grep -rnF --include="*.sv" --include="*.v" -- "module_name" rtl/
 
-    # Example search for RAT-default clock names; adapt to actual declared names
-    grep -rn "clk\s*[,)]" rtl/ --include="*.sv"
-
-    # Example search for RAT-default reset names; adapt to actual declared names
-    grep -rn "rst_n\s*[,)]" rtl/ --include="*.sv"
+    # Find candidate sequential processes/edges, not a naming filter
+    grep -rnE --include="*.sv" --include="*.v" "posedge|negedge|always_ff|always_latch|always[[:space:]]*@" rtl/
+    # Trace declared port bindings, synchronous reset conditions and clock constraints
+    # to identify all domains, including generated clocks and alternate reset names.
 
     # Find where a signal is driven (LHS assignment)
     grep -rn "signal_name\s*<=" rtl/ --include="*.sv"

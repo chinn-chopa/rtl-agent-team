@@ -36,7 +36,8 @@ heuristic scan, not the configured lint or a phase gate. It discovers root
 style rules as not checked and retains the declaration-order scan. Exit 0 then
 means only that scan passed, not project-style compliance. Without the setting
 it runs the original RAT checks; do not use that fallback against an approved
-alternative style. Invalid/conflicting explicit configuration exits 2. Use the
+alternative style. Invalid/conflicting explicit configuration (including duplicate keys or nonstandard JSON constants) exits 2.
+The checker validates a single canonical file manifest before scanning. A directory target alias is resolved; in-scope file aliases are counted once. Foreign/nested-project source links, linked descendant directories, nonregular sources, unreadable entries and empty directory scans are errors (exit 2), never a PASS. Use the
 project rules and configured lint for actual project findings. Preserve
 approved interfaces and do not infer syntax, semantic or functional PASS from
 this heuristic.

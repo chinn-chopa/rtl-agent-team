@@ -144,8 +144,8 @@ Bind file with default clocking/disable, past_valid guard, and labeled+messaged 
 - [ ] `default clocking` / `default disable iff` configured
 - [ ] past_valid guard present when using $past
 - [ ] `else $error(...)` failure message on all asserts
-- [ ] Label naming: `a_` (assert), `m_` (assume), `c_` (cover)
+- [ ] Labels follow applicable project style; RAT fallback examples: `a_` (assert), `m_` (assume), `c_` (cover)
 - [ ] Unknown check: use `$isunknown`
 - [ ] Verify assertion reachability with cover properties
-- [ ] Port names match RTL (i_/o_, sys_clk, sys_rst_n)
+- [ ] Port references match actual RTL declarations and directions; clock/reset expressions implement specified domain, polarity and timing
 </Final_Checklist>

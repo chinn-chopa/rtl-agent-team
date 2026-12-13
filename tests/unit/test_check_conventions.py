@@ -386,6 +386,11 @@ class TestProjectStyle:
         assert result.returncode == 2, result.stdout + result.stderr
         assert "FOREIGN_RTL_MARKER" not in result.stdout + result.stderr
         assert "VERDICT: PASS" not in result.stdout
+        for env in ({"RAT_PROJECT_ROOT": str(root)}, None):
+            direct = run_script(CHECK_CONVENTIONS, str(source.parent / "outside.sv"),
+                                cwd=root.parent, env=env)
+            assert direct.returncode == 2, direct.stdout + direct.stderr
+            assert "FOREIGN_RTL_MARKER" not in direct.stdout + direct.stderr
 
     def test_directory_target_alias_scans_canonical_target(self, project):
         root, source = project
@@ -481,3 +486,16 @@ class TestProjectStyle:
             assert "VERDICT: PASS" not in result.stdout
         finally:
             inaccessible.chmod(original_mode)
+
+    def test_in_project_source_alias_counted_once(self, project):
+        _, source = project
+        source.write_text(
+            "module dut;\n  assign data_o = data_i;\n  logic data_i;\nendmodule\n",
+            encoding="utf-8",
+        )
+        self._link(source.parent / "alias.sv", source)
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True)
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "Files checked: 1" in result.stdout
+        assert "DECL_ORDER" in result.stdout

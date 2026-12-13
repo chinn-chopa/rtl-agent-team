@@ -43,7 +43,9 @@ components use `{module}_`:
 | Package | `{module}_tb_pkg.sv` | `cabac_tb_pkg.sv` |
 | Top | `tb_{module}_top.sv` | `tb_cabac_top.sv` |
 
-## 2. m_/u_ Prefix Boundary
+## 2. m_/u_ Prefix Boundary (RAT defaults only)
+
+Apply approved project UVM/RTL naming when present; the following examples apply only if no project convention governs the name. Keep factory registration and actual instance/name references consistent regardless of spelling.
 
 - UVM class member handles use `m_` prefix (industry convention); the `create()` instance name
   matches the variable name: `m_driver = axi_driver::type_id::create("m_driver", this);`

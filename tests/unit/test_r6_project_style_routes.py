@@ -5,7 +5,6 @@ The public checker and native EDA behavioral tests remain separate.
 """
 import json
 from pathlib import Path
-import re
 
 import pytest
 
@@ -57,6 +56,10 @@ def test_invocable_verification_routes_do_not_impose_rat_names(skill, agent, pol
      ("clock domains", "CDC")),
     ("agents/rtl-explorer.md", ("module_name u_name", 'module_name\\s\\+u_'),
      ("Read each module's port list", "Map parameter flow")),
+    ("agents/integration-verifier.md",
+     ("i_/o_ convention preserved across hierarchy", "signal naming consistent across interconnect",
+      r'^\s*\w\+ \+u_'),
+     ("Use slang AST analysis or Yosys hierarchy analysis", "Verify reset signal polarity and domain match")),
     ("agents/code-quality-reviewer.md", ("        - No CamelCase",),
      ("Every metric must be backed by actual measurement", "FAIL if >0 against applicable project rules")),
     ("skills/systemverilog-assertion/SKILL.md",
