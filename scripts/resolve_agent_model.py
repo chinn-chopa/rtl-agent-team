@@ -45,11 +45,15 @@ def codex_model(catalog, family):
         raise ValueError("Invalid Codex model catalog: expected a models list") from error
     if not isinstance(models, list):
         raise ValueError("Invalid Codex model catalog: expected a models list")
+    for item in models:
+        if (not isinstance(item, dict) or not isinstance(item.get("slug"), str)
+                or not item["slug"].strip() or type(item.get("priority")) is not int
+                or item.get("visibility", "list") not in ("list", "hide", "none")
+                or type(item.get("supported_in_api", True)) is not bool):
+            raise ValueError("Invalid Codex model catalog: malformed model entry")
     candidates = [
-        item for item in models if isinstance(item, dict)
-        and isinstance(item.get("slug"), str) and item["slug"].endswith("-" + family)
+        item for item in models if item["slug"].endswith("-" + family)
         and item.get("visibility", "list") == "list" and item.get("supported_in_api", True)
-        and isinstance(item.get("priority"), int)
     ]
     return min(candidates, key=lambda item: item["priority"])["slug"] if candidates else ""
 
