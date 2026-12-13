@@ -164,3 +164,39 @@ def test_unowned_lint_output_cannot_enter_experiment_namespace(project):
     assert result.returncode == 2, result.stdout + result.stderr
     assert not (root / "experiment").exists()
     assert_not_verified(root)
+
+
+def test_native_lint_experiment_ownership(project, monkeypatch):
+    from scripts.rat_file_lock import locked_file
+
+    root, bash, _ = project
+    write_rtl(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-1")
+    result = invoke(project, "--top", "dut", "-f", "rtl/files.f")
+    assert result.returncode == 0, result.stdout + result.stderr
+    reports = root / "experiment/trial-1/lint/report space"
+    first, = reports.glob("slang_lint_*.log.result.json")
+    assert json.loads(first.read_text())["exit_code"] == 0
+    assert not (root / "lint/report space").exists()
+    lock = root / "experiment/.rat-locks/trial-1.lock"
+    assert lock.is_file()
+    with locked_file(lock, blocking=False):
+        result = invoke(project, "--top", "dut", "-f", "rtl/files.f")
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "experiment already running" in result.stderr
+        assert list(reports.glob("slang_lint_*.log.result.json")) == [first]
+        monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-2")
+        result = invoke(project, "--top", "dut", "-f", "rtl/files.f")
+        assert result.returncode == 0, result.stdout + result.stderr
+        other, = (root / "experiment/trial-2/lint/report space").glob("slang_lint_*.log.result.json")
+        assert json.loads(other.read_text())["exit_code"] == 0
+    installer = REPO_ROOT / "skills/rat-init-project/scripts/install_project_templates.sh"
+    result = subprocess.run([str(bash), str(installer), str(root)], cwd=root,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-1")
+    result = invoke(project, "--top", "dut", "-f", "rtl/files.f",
+                    wrapper=root / "lint/scripts/run_lint.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(list(reports.glob("slang_lint_*.log.result.json"))) == 2
+    assert_not_verified(root)

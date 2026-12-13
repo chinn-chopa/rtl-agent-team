@@ -192,3 +192,40 @@ def test_unowned_cocotb_output_cannot_enter_experiment_namespace(project, monkey
     assert result.returncode == 2, result.stdout + result.stderr
     assert not (root / "experiment").exists()
     assert not (root / ".rat/state/verify-evidence.json").exists()
+
+
+def test_native_cocotb_experiment_ownership(project, monkeypatch):
+    from scripts.rat_file_lock import locked_file
+
+    root, bash, _, _ = project
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-1")
+    monkeypatch.setenv("RAT_TEST_FAIL_SEED", "2")
+    failed = invoke(project)
+    assert failed.returncode != 0, failed.stdout + failed.stderr
+    record, = records(root)
+    assert record["verdict"] == "FAIL" and record["failed_seeds"] == ["2"]
+    assert record["experiment_id"] == "trial-1"
+    assert Path(record["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert pending(root) == 1
+    assert not (root / "sim/regression").exists()
+    lock = root / "experiment/.rat-locks/trial-1.lock"
+    assert lock.is_file()
+    monkeypatch.delenv("RAT_TEST_FAIL_SEED")
+    with locked_file(lock, blocking=False):
+        denied = invoke(project)
+        assert denied.returncode == 2, denied.stdout + denied.stderr
+        assert "experiment already running" in denied.stderr
+        assert len(records(root)) == 1
+    installer = REPO_ROOT / "skills/rat-init-project/scripts/install_project_templates.sh"
+    installed = subprocess.run([str(bash), str(installer), str(root)], cwd=root,
+                               capture_output=True, text=True, timeout=60)
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    result = invoke(project, "--seeds", "2", wrapper=root / "sim/scripts/run_regression.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    repaired = records(root)[-1]
+    assert repaired["experiment_id"] == "trial-1"
+    assert repaired["verdict"] == "PASS"
+    assert Path(repaired["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert Path(repaired["seed_results"]["2"]["path"]).is_file()
+    assert pending(root, root / "lib/verify_evidence.py") == 0
+    assert Path(record["log"]).is_file()
