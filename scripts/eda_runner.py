@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.10
+# rat-version: 1.0.11
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -456,6 +456,8 @@ def run(args, root: Path, config: dict) -> int:
                 *mounts, "--workdir", str(cwd), image, *container_argv]
     stamp = uuid.uuid4().hex
     log = Path(args.log) if args.log else runtime_state_root(root) / "tool-runs" / (stamp + ".log")
+    if os.name == "nt":
+        windows_unowned_output(root, log, base=Path.cwd())
     timeout = args.timeout if args.timeout is not None else float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS", settings.get("timeout_seconds", 1800)))
     stall = args.stall if args.stall is not None else float(settings.get("stall_seconds", 0))
     try:
@@ -591,6 +593,22 @@ def experiment_output(directory: Path, value: str) -> Path:
     if path.relative_to(directory).parts[:1] in ((".git",), (".gitignore",), (".rat",)):
         raise ValueError(f"reserved experiment output: {value}")
     return path
+
+
+def windows_unowned_output(root: Path, value, *, base: Path | None = None) -> Path:
+    """Refuse managed writes to experiment namespaces without an owner."""
+    requested = Path(value)
+    if requested.anchor and not requested.is_absolute():
+        raise ValueError(f"ambiguous Windows output path: {value}")
+    path = (base or root) / requested
+    if any(os.path.isreserved(part) for part in path.parts[1:]):
+        raise ValueError(f"reserved Windows output path: {value}")
+    resolved = path.resolve()
+    namespace = root / "experiment"
+    if (path.is_relative_to(namespace) or resolved.is_relative_to(namespace)
+            or resolved.is_relative_to(namespace.resolve())):
+        raise ValueError(f"experiment output requires native experiment ownership: {value}")
+    return resolved
 
 
 def windows_plain_directory(root: Path, path: Path) -> None:
@@ -1393,7 +1411,7 @@ def verify_run(args, root: Path, config: dict) -> int:
                 raise ValueError("ambiguous Windows verification summary path")
             if os.path.lexists(summary):
                 raise ValueError("Windows verify-run needs a new, nonexistent summary file; use a fresh --log path")
-            summary = summary.resolve()
+            summary = windows_unowned_output(root, requested)
             if not summary.is_relative_to(root):
                 raise ValueError("Windows verification summary must be inside the project")
     outdir = runtime_state_root(root) / "tool-runs" / ("verify-run-" + uuid.uuid4().hex)
@@ -1542,7 +1560,7 @@ def simulate_iverilog_windows(args, root: Path, config: dict, cleanup: ExitStack
     if os.environ.get("RAT_EXPERIMENT_ID"):
         parent = windows_experiment_output(root, args.outdir, cleanup)
     else:
-        parent = (root / args.outdir).resolve()
+        parent = windows_unowned_output(root, args.outdir)
     if not parent.is_relative_to(root) or parent == root:
         raise ValueError("native Windows simulation output must be a subdirectory of the project")
     # Unique directories prevent a previous build artifact or log from being
@@ -1658,10 +1676,7 @@ def lint_slang_windows(args, root: Path, config: dict) -> int:
     stall = float(settings.get("stall_seconds", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
         raise ValueError("native slang time limits must be finite and valid")
-    requested = Path(args.outdir)
-    if requested.anchor and not requested.is_absolute():
-        raise ValueError("ambiguous Windows lint output path")
-    outdir = (root / requested).resolve()
+    outdir = windows_unowned_output(root, args.outdir)
     if not outdir.is_relative_to(root) or outdir == root:
         raise ValueError("native Windows lint output must be a subdirectory of the project")
     # Keep the existing flat report layout but make every report unique.
@@ -1735,16 +1750,16 @@ def regress_cocotb_windows(args, root: Path, config: dict) -> int:
         binaries.append(resolve_executable(tool, root, env))
     compiler, runtime = binaries
 
-    def project_path(value):
+    def project_path(value, *, output=False):
         requested = Path(value)
         if requested.anchor and not requested.is_absolute():
             raise ValueError("ambiguous Windows regression path")
-        path = (root / requested).resolve()
+        path = windows_unowned_output(root, requested) if output else (root / requested).resolve()
         if path == root or not path.is_relative_to(root):
             raise ValueError("native regression paths must be within the project")
         return path
 
-    tb, parent = project_path(args.tb_dir), project_path(args.outdir)
+    tb, parent = project_path(args.tb_dir), project_path(args.outdir, output=True)
     filelist = project_path(args.filelist)
     if not tb.is_dir() or parent == tb or tb.is_relative_to(parent):
         raise ValueError("native regression requires a testbench directory separate from its results")

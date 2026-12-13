@@ -332,7 +332,11 @@ the existing portable kernel lock from namespace preparation through evidence
 publication. Persistent lock files live in experiment/.rat-locks, keyed by
 case-folded ID; do not remove or replace them. Linked/reparse and reserved
 directory components are rejected. Each invocation still uses fresh run
-directories. Windows cleanup/recovery and the other native wrappers are
+directories. Managed native output paths (including raw run logs, verify-run
+summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
+without ownership, including through an existing directory junction. This
+guards the runner's declared writes, not arbitrary trusted tool or project
+code or concurrent external filesystem changes. Windows cleanup/recovery and the other native wrappers are
 separate qualification slices; do not manually delete active namespaces. Native replay is represented
 by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows

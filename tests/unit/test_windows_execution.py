@@ -236,3 +236,18 @@ def test_nonfinite_limits_do_not_start_tool(project, timeout, stall):
     assert result.returncode == 2, result.stderr
     assert not sentinel.exists()
     assert not (project / "tool.log.result.json").exists()
+
+
+def test_unowned_run_cannot_use_experiment_lock_as_log(project):
+    lock = project / "experiment/.rat-locks/trial-1.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_bytes(b"keep lock bytes")
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts/eda_runner.py"), "run",
+         "--root", str(project), "--log", str(lock), "--timeout", "10",
+         "--", sys.executable, "-c", "from pathlib import Path; Path('executed').touch()"],
+        cwd=project, capture_output=True, timeout=25)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert lock.read_bytes() == b"keep lock bytes"
+    assert not (project / "executed").exists()
+    assert not lock.with_suffix(".lock.result.json").exists()

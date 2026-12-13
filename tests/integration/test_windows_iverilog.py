@@ -244,3 +244,21 @@ def test_unowned_native_output_cannot_enter_experiment_namespace(project, outdir
     assert result.returncode == 2, result.stdout + result.stderr
     assert not (root / "experiment").exists()
     assert not (root / ".rat/state/verify-evidence.json").exists()
+
+
+def test_unowned_native_output_cannot_enter_experiment_through_junction(project):
+    root, _, _, _ = project
+    bench(root)
+    target = root / "experiment" / "trial-1"
+    target.mkdir(parents=True)
+    alias = root / "aliased output"
+    linked = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(alias), str(target)],
+                            capture_output=True, text=True, timeout=15)
+    assert linked.returncode == 0, linked.stdout + linked.stderr
+    try:
+        result = invoke(project, "--outdir", str(alias / "build"))
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert not list(target.iterdir())
+        assert not (root / ".rat/state/verify-evidence.json").exists()
+    finally:
+        alias.rmdir()

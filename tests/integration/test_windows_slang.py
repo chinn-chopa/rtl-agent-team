@@ -155,3 +155,12 @@ def test_managed_lint_template(project):
     report, = receipts(root)
     assert report["exit_code"] == 0
     assert_not_verified(root)
+
+
+def test_unowned_lint_output_cannot_enter_experiment_namespace(project):
+    root, _, _ = project
+    write_rtl(root)
+    result = invoke(project, "--outdir", "experiment/trial-1/lint", "-f", "rtl/files.f")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (root / "experiment").exists()
+    assert_not_verified(root)

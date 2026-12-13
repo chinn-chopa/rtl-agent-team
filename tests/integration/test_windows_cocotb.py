@@ -183,3 +183,12 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     assert (report["attempted"], report["passed"], report["failed"], report["not_run"]) == (1, 0, 1, 1)
     assert report["failed_seeds"] == [1]
     assert pending(root) == 1
+
+
+def test_unowned_cocotb_output_cannot_enter_experiment_namespace(project, monkeypatch):
+    root, _, _, _ = project
+    monkeypatch.setenv("RESULTS_DIR", "experiment/trial-1/regression")
+    result = invoke(project)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (root / "experiment").exists()
+    assert not (root / ".rat/state/verify-evidence.json").exists()
