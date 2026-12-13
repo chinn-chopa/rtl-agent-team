@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -173,3 +174,73 @@ def test_native_experiment_sequential_reuse_and_isolated_outputs(project, monkey
     assert len({record["outdir"] for record in records(root)}) == 3
     assert not (root / "sim/build space").exists()
     assert pending(root) == 0
+
+
+def test_native_experiment_contention_and_distinct_owners(project, monkeypatch):
+    """Keep actual native Icarus processes alive until the test releases them."""
+    root, _, _, _ = project
+    source = bench(root)
+    source.write_text(source.read_text().replace(
+        "integer seed, cycles;", "integer seed, cycles, gate;").replace(
+        '$display("RAT_SIM_PASS");',
+        'gate = $fopen("owner-ready", "w"); $fclose(gate);\n'
+        '  gate = 0; while (gate == 0) begin #1; gate = $fopen("release", "r"); end\n'
+        '  $fclose(gate); $display("RAT_SIM_PASS");'))
+    monkeypatch.setenv("RAT_TOOL_TIMEOUT_SECONDS", "90")
+    processes = []
+    ready = []
+
+    def start(name):
+        command = [sys.executable, str(REPO_ROOT / "scripts/eda_runner.py"),
+                   "simulate-iverilog", "--root", str(root), "--sim", "iverilog",
+                   "--top", "tb", "--filelist", "rtl/files.f", "--source", "rtl/tb.sv",
+                   "--define", "ENABLE_TEST", "--param", "WIDTH=8", "--seed", "7",
+                   "--timeout-cycles", "10", "--outdir", "sim/build"]
+        process = subprocess.Popen(command, cwd=root,
+                                   env={**os.environ, "RAT_EXPERIMENT_ID": name},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        processes.append(process)
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            markers = list((root / "experiment" / name).rglob("owner-ready"))
+            if markers:
+                ready.append(markers[0].parent)
+                return process
+            assert process.poll() is None, process.communicate()
+            time.sleep(0.05)
+        pytest.fail("native Icarus did not reach the release gate")
+
+    try:
+        first = start("trial-1")
+        for duplicate in ("trial-1", "TRIAL-1"):
+            monkeypatch.setenv("RAT_EXPERIMENT_ID", duplicate)
+            result = invoke(project, "--outdir", "sim/build")
+            assert result.returncode == 2, result.stdout + result.stderr
+            assert "experiment already running" in result.stderr
+        second = start("trial-2")
+        assert first.poll() is None and second.poll() is None
+        for directory in ready:
+            (directory / "release").touch()
+        for process in processes:
+            stdout, stderr = process.communicate(timeout=25)
+            assert process.returncode == 0, stdout + stderr
+        evidence = records(root)
+        assert sorted(item["experiment_id"] for item in evidence) == ["trial-1", "trial-2"]
+        assert all(item["verdict"] == "PASS" for item in evidence)
+    finally:
+        for directory in ready:
+            (directory / "release").touch()
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            process.communicate(timeout=10)
+
+
+@pytest.mark.parametrize("outdir", ["experiment/trial-1/sim/build", "experiment/.rat-locks"])
+def test_unowned_native_output_cannot_enter_experiment_namespace(project, outdir):
+    root, _, _, _ = project
+    bench(root)
+    result = invoke(project, "--outdir", outdir)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (root / "experiment").exists()
+    assert not (root / ".rat/state/verify-evidence.json").exists()
