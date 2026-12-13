@@ -58,8 +58,8 @@
       "sha256": "784088c0197c22dfc6527c12d6e44f89f49221c1c0fe3fdf33516a371ad7a7cc"
     },
     "skills/rat-init-project/templates/guides/rtl-guide.md": {
-      "version": "1.0.0",
-      "sha256": "51497d074b36a07a11d4e42933c4d09491f590dc08c5d54e3e8b6f6c55e245d4"
+      "version": "1.0.1",
+      "sha256": "44ffb0cce013b0c21f2f2b3ae7892907c5bc1a994370c15bd4372457b5094cdb"
     },
     "skills/rat-init-project/templates/guides/sim-guide.md": {
       "version": "1.0.0",
@@ -74,8 +74,8 @@
       "sha256": "635972542c3fdebb601f6b9caa7a09f18fa4579981b8f79a5499d36f5dc8bc4a"
     },
     "skills/rat-init-project/templates/rules/rtl-coding-conventions.md": {
-      "version": "1.0.1",
-      "sha256": "688ad7153c55699cd3ffb8179d2c8f376cc05715e8c0396ae7eb127bf1a3ac88"
+      "version": "1.0.2",
+      "sha256": "42c4e114c887cd6be449942f7060449d71e9c0c30e71e1e16079600e45ba023f"
     },
     "skills/rat-init-project/templates/rules/rtl-verification-gate.md": {
       "version": "1.0.0",
