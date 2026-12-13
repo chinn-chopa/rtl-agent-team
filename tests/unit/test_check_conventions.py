@@ -350,3 +350,134 @@ class TestProjectStyle:
             pytest.skip("symlink creation unavailable")
         result = self._run(project, '{"project":{"rtl_style":"external.md"}}')
         assert result.returncode == 2, result.stdout + result.stderr
+
+
+    @pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+    @pytest.mark.parametrize("nested", [False, True])
+    def test_nonstandard_json_constants_fail_closed(self, project, constant, nested):
+        value = "[" + constant + "]" if nested else constant
+        result = self._run(
+            project, '{"project":{"rtl_style":"RTL style.md"},"other":' + value + "}",
+        )
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "rat_config.json" in result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    @staticmethod
+    def _link(link, target, directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlink creation unavailable")
+
+    def test_directory_scan_rejects_foreign_source_link(self, project):
+        root, source = project
+        foreign = root.parent / "foreign"
+        foreign.mkdir()
+        (foreign / "rat_config.json").write_text("{}", encoding="utf-8")
+        outside = foreign / "outside.sv"
+        outside.write_text(
+            "module outside;\n  assign marker = 1;\n  logic FOREIGN_RTL_MARKER;\nendmodule\n",
+            encoding="utf-8",
+        )
+        self._link(source.parent / "outside.sv", outside)
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True, env={"RAT_PROJECT_ROOT": str(root)})
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "FOREIGN_RTL_MARKER" not in result.stdout + result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    def test_directory_target_alias_scans_canonical_target(self, project):
+        root, source = project
+        source.write_text(
+            "module dut;\n  assign data_o = data_i;\n  logic data_i;\nendmodule\n",
+            encoding="utf-8",
+        )
+        (root / "rat_config.json").write_text(
+            '{"project":{"rtl_style":"RTL style.md"}}', encoding="utf-8")
+        alias = root / "rtl alias"
+        self._link(alias, source.parent, directory=True)
+        for target in (source.parent, alias):
+            result = run_script(CHECK_CONVENTIONS, str(target), cwd=root.parent,
+                                env={"RAT_PROJECT_ROOT": str(root)})
+            assert result.returncode == 1, result.stdout + result.stderr
+            assert "Files checked: 1" in result.stdout
+            assert "DECL_ORDER" in result.stdout
+
+    def test_directory_scan_rejects_foreign_directory_link(self, project):
+        root, source = project
+        foreign = root.parent / "foreign"
+        foreign.mkdir()
+        (foreign / "rat_config.json").write_text("{}", encoding="utf-8")
+        (foreign / "outside.sv").write_text("module outside; endmodule\n", encoding="utf-8")
+        self._link(source.parent / "linked_dir", foreign, directory=True)
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True, env={"RAT_PROJECT_ROOT": str(root)})
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    def test_directory_scan_rejects_link_to_nested_project(self, project):
+        root, source = project
+        nested = root / "other_project"
+        nested.mkdir()
+        (nested / "rat_config.json").write_text("{}", encoding="utf-8")
+        outside = nested / "outside.sv"
+        outside.write_text("module outside; endmodule\n", encoding="utf-8")
+        self._link(source.parent / "outside.sv", outside)
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True, env={"RAT_PROJECT_ROOT": str(root)})
+        assert result.returncode == 2, result.stdout + result.stderr
+
+    def test_empty_directory_does_not_pass(self, project):
+        root, source = project
+        source.unlink()
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True)
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    def test_directory_named_as_source_is_not_a_regular_file(self, project):
+        _, source = project
+        (source.parent / "not_a_file.sv").mkdir()
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True)
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    def test_directory_scan_handles_newline_in_source_name(self, project):
+        import os
+
+        if os.name == "nt":
+            pytest.skip("Windows does not permit newline in a filename")
+        _, source = project
+        unusual = source.parent / "with\nnewline.sv"
+        unusual.write_text(
+            "module unusual;\n  assign late = 1;\n  logic late;\nendmodule\n",
+            encoding="utf-8",
+        )
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                           directory=True)
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "Files checked: 2" in result.stdout
+        assert "DECL_ORDER" in result.stdout
+
+    @pytest.mark.parametrize("directory", [False, True])
+    def test_unreadable_scan_scope_is_error(self, project, directory):
+        import os
+
+        _, source = project
+        inaccessible = source.parent / "private" if directory else source
+        if directory:
+            inaccessible.mkdir()
+            (inaccessible / "hidden.sv").write_text("module hidden; endmodule\n")
+        original_mode = inaccessible.stat().st_mode
+        try:
+            inaccessible.chmod(0)
+            if os.access(inaccessible, os.R_OK):
+                pytest.skip("cannot make fixture unreadable on this host")
+            result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}',
+                               directory=True)
+            assert result.returncode == 2, result.stdout + result.stderr
+            assert "VERDICT: PASS" not in result.stdout
+        finally:
+            inaccessible.chmod(original_mode)
