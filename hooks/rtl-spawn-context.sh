@@ -83,7 +83,10 @@ if [ -f "$_AUDIT_LIB" ]; then
     _AUDIT_SAFE_SKILL=$(jsonu_escape "$SKILL_NAME")
     _AUDIT_FIELDS=""
     if [ "$SPAWN_MODE" = native-spawn ]; then
-      _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\""
+      _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"spawn_api\":\"$SPAWN_API\""
+      if [ "$SPAWN_API" = v2 ]; then
+        _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\""
+      fi
     fi
     _AUDIT_SEQ=$(audit_trace_append "$CWD" \
       "{\"event\":\"spawn_start\",\"agent\":\"${_AUDIT_SAFE_AGENT}\",\"phase\":${_AUDIT_PHASE},\"detail\":\"Spawning ${_AUDIT_SAFE_AGENT} via ${_AUDIT_SAFE_SKILL}\",\"status\":\"started\"${_AUDIT_FIELDS}}" "$SPAWN_MODE") || emit_post_continue

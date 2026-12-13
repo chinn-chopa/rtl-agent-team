@@ -40,7 +40,12 @@ fi
 _SAFE_AGENT=$(jsonu_escape "$SHORT_NAME")
 _AUDIT_FIELDS=""
 if [ "$SPAWN_MODE" = native-spawn ]; then
-  _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"agent_id\":\"$(jsonu_escape "$SPAWN_AGENT_ID")\""
+  _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"spawn_api\":\"$SPAWN_API\""
+  if [ "$SPAWN_API" = v2 ]; then
+    _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\",\"task_name\":\"$SPAWN_TASK_NAME\""
+  else
+    _AUDIT_FIELDS="${_AUDIT_FIELDS},\"agent_id\":\"$(jsonu_escape "$SPAWN_AGENT_ID")\""
+  fi
 fi
 audit_trace_append "$CWD" \
   "{\"event\":\"spawn_complete\",\"agent\":\"${_SAFE_AGENT}\",\"detail\":\"Agent ${_SAFE_AGENT} spawn completed\",\"status\":\"success\"${_AUDIT_FIELDS}}" "$SPAWN_MODE" \

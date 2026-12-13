@@ -138,7 +138,10 @@ try:
                  and len(related) == 1
                  and related[0].get("event") == "spawn_start"
                  and related[0].get("status") == "started"
-                 and related[0].get("agent") == event["agent"])
+                 and related[0].get("agent") == event["agent"]
+                 and related[0].get("spawn_api") == event["spawn_api"]
+                 and related[0].get("requested_task_name", "")
+                     == event.get("requested_task_name", ""))
     sys.exit(0 if valid else 1)
 except (OSError, KeyError, TypeError, ValueError, AttributeError):
     sys.exit(1)

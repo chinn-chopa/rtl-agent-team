@@ -676,6 +676,8 @@ def test_native_codex_spawn_context_and_success_audit(project):
     assert events[-1]["status"] == "success"
     assert events[-1]["tool_use_id"] == start["tool_use_id"]
     assert events[-1]["agent_id"] == "00000000-0000-4000-8000-000000000001"
+    assert start["spawn_api"] == events[-1]["spawn_api"] == "v1"
+    assert "task_name" not in events[-1]
     before = trace.read_bytes()
     # A replay or a successful-looking result without the corresponding start
     # must not create another success receipt.
@@ -741,6 +743,8 @@ def test_native_codex_v2_spawn_uses_task_identity(project, with_nickname):
     assert json.loads(manifest.read_text())["pipeline"]["current_phase"] == 4
     events = [json.loads(line) for line in trace.read_text().splitlines()]
     assert [entry["event"] for entry in events] == ["session_start", "spawn_start"]
+    assert events[-1]["spawn_api"] == "v2"
+    assert events[-1]["requested_task_name"] == "rtl_impl"
     before = trace.read_bytes()
 
     def complete(response, **overrides):
@@ -754,12 +758,27 @@ def test_native_codex_v2_spawn_uses_task_identity(project, with_nickname):
     for invalid in (
         {"task_name": "/root/unrelated"},
         {"task_name": "rtl_impl"},
+        {"task_name": "/root/root/rtl_impl"},
+        {"task_name": "/root/../rtl_impl"},
         {"agent_id": "00000000-0000-4000-8000-000000000001"},
+        {"task_name": "/root/rtl_impl", "agent_id": "00000000-0000-4000-8000-000000000001"},
     ):
         result = complete(invalid)
         assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
         assert trace.read_bytes() == before
-    response = {"task_name": "/root/rtl_impl"}
+    # Even well-formed responses cannot change the pending request or API.
+    for modified_input, invalid_response in (
+        ({**call["tool_input"], "task_name": "other"}, {"task_name": "/root/other"}),
+        ({"agent_type": call["tool_input"]["agent_type"],
+          "message": call["tool_input"]["message"], "fork_context": False},
+         {"agent_id": "00000000-0000-4000-8000-000000000001"}),
+    ):
+        result = complete(invalid_response, tool_input=modified_input)
+        assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+        assert trace.read_bytes() == before
+
+    canonical_task = "/root/parent/rtl_impl" if with_nickname else "/root/rtl_impl"
+    response = {"task_name": canonical_task}
     if with_nickname:
         response["nickname"] = "fixture"
     orphan = complete(response, tool_use_id="v2-orphan")
@@ -775,7 +794,9 @@ def test_native_codex_v2_spawn_uses_task_identity(project, with_nickname):
     assert [entry["seq"] for entry in events] == [1, 2, 3]
     assert events[-1]["agent"] == "p4-implement-orchestrator"
     assert events[-1]["tool_use_id"] == call["tool_use_id"]
-    assert events[-1]["task_name"] == "/root/rtl_impl"
+    assert events[-1]["task_name"] == canonical_task
+    assert events[-1]["spawn_api"] == "v2"
+    assert events[-1]["requested_task_name"] == "rtl_impl"
     assert events[-1]["status"] == "success"
     assert "agent_id" not in events[-1]
     completed = trace.read_bytes()
