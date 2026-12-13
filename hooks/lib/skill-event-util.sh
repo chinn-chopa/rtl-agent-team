@@ -119,3 +119,32 @@ skillu_refuse_legacy_write() {
   fi
   emit_block "$_SLW_MSG"
 }
+
+# Completion admission under the shared phase-entry lock. Return in the hook
+# shell so its exit trap keeps the lock held through the admitted gate.
+# 0 = native owner, 1 = foreign/child (not applicable), 2 = busy lock,
+# 3 = invalid state or identity, 4 = legacy (apply the existing team gate).
+skillu_prepare_completion() {
+  _SCO_LOCK="$1/phase-entry"
+  if [ -L "$_SCO_LOCK.lock" ] || ! FLOCK_TIMEOUT=0 acquire_lock "$_SCO_LOCK" strict; then
+    return 2
+  fi
+  trap 'release_lock "$_SCO_LOCK"' 0
+  trap 'exit 2' HUP INT TERM
+  _SCO_STATE="$1/state/skill-active.json"
+  [ ! -L "$_SCO_STATE" ] || return 3
+  [ -e "$_SCO_STATE" ] || return 4
+  _SCO_OWNER=$(skillu_state_owner "$_SCO_STATE") || return 3
+  [ -n "$_SCO_OWNER" ] || return 4
+  # Do not infer native identity from Claude's environment or a child event.
+  _SCO_SESSION=$(jsonu_get_root_string "$2" "session_id")
+  _SCO_EVENT=$(jsonu_get_root_string "$2" "hook_event_name")
+  _SCO_AGENT=$(jsonu_get_root_string "$2" "agent_id")
+  [ -n "$_SCO_SESSION" ] || return 3
+  [ "$_SCO_SESSION" = "$_SCO_OWNER" ] || return 1
+  if [ "$_SCO_EVENT" = SubagentStop ] || [ -n "$_SCO_AGENT" ]; then
+    return 1
+  fi
+  [ "$_SCO_EVENT" = Stop ] || return 3
+  return 0
+}

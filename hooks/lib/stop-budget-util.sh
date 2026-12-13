@@ -38,8 +38,9 @@
 # every block into a notice.
 #
 # Caller contract: every gate calls STOP_CHAIN=$(stopu_chain_active "$INPUT"
-# <state-dir> <ids>) on every Stop, right after its team-mode skip and before any
-# other exit; the Stop count depends on it. At a chain start the call sets the
+# <state-dir> <ids>) on every applicable Stop, after project/team admission and
+# before any ordinary gate exit; the Stop count depends on it. Completion also
+# requires native ownership/lock admission before it can touch a budget. At a chain start the call sets the
 # count to 1 whatever files are left over, and every continuation adds 1. The next
 # line lets the Stop through, silently and without spending the budget, while a
 # background agent is in flight: stopu_background_agent_pending "$INPUT" &&
@@ -359,4 +360,12 @@ stopu_pipeline_waits() {
   _SPW_PRIMARY=$(jsonu_get_file_path_num "$_SPW_FILE" orchestration_control.active_gate_primary_attempts)
   _SPW_FALLBACK=$(jsonu_get_file_path_num "$_SPW_FILE" orchestration_control.active_gate_fallback_attempts)
   [ "$(( ${_SPW_PRIMARY:-0} + ${_SPW_FALLBACK:-0} ))" -ge 2 ]
+}
+
+# An unavailable completion loop cannot safely write a budget, even for a
+# notice. Report the admission problem on a fresh Stop only; do not repeatedly
+# notify while another hook keeps that chain alive. No completion verdict.
+stopu_refuse_completion_state() {
+  [ "$(stopu_chain_active "$1")" != true ] || emit_post_continue
+  emit_stop_notice "$2"
 }

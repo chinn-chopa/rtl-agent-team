@@ -2516,6 +2516,38 @@ class TestSkillCompletionGate:
         assert not list(path.parent.glob("stop-budget-*"))
 
 
+    @pytest.mark.parametrize("case", ["busy", "invalid", "missing", "wrong-event"])
+    def test_native_completion_admission_diagnostic_is_not_a_repeating_gate(self, tmp_project, case):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(
+            tmp_project, owner_session_id=None if case == "invalid" else owner,
+        )
+        lock = tmp_project / ".rat/phase-entry.lock"
+        if case == "busy":
+            lock.mkdir()
+            (lock / "pid").write_text(str(os.getpid()))
+            os.utime(lock, (1, 1))
+        state = path.parent
+        snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                    for p in state.iterdir() if p.is_file()}
+        payload = {"cwd": str(tmp_project), "hook_event_name": "Stop"}
+        if case != "missing":
+            payload["session_id"] = owner
+        if case == "wrong-event":
+            payload["hook_event_name"] = "PreToolUse"
+        env = {"CLAUDE_CODE_SESSION_ID": owner}
+        first = run_hook(self.HOOK, {**payload, "stop_hook_active": False}, env=env)
+        assert first.get("systemMessage"), first
+        for _ in range(2):
+            chained = run_hook(self.HOOK, {**payload, "stop_hook_active": True}, env=env)
+            assert chained == {"continue": True}, chained
+        assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()} == snapshot
+        assert lock.exists() == (case == "busy")
+        if case == "busy":
+            assert (lock / "pid").read_text() == str(os.getpid())
+
+
 class TestSkillActivation:
     """Tests for hooks/rtl-skill-activation.sh."""
 
