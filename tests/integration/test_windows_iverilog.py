@@ -621,3 +621,90 @@ def test_codex_mixed_spec_and_report_patch_does_not_resolve_staleness(project):
     result = native_patch_event(project, "validation-mixed", patch, change)
     assert (root / ".rat/state/spec-cascade-stale-p3").is_file(), result
     assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+
+def native_spawn_payload(root, call_id, role):
+    """Codex 0.175.0 V1 function-tool hook fixture; no worker is actually launched."""
+    return {
+        "cwd": str(root),
+        "session_id": "native-spawn-fixture",
+        "transcript_path": None,
+        "permission_mode": "default",
+        "tool_name": "spawn_agent",
+        "tool_use_id": call_id,
+        "tool_input": {"agent_type": role, "message": "Synthetic RTL implementation task",
+                       "fork_context": False},
+    }
+
+
+def test_native_codex_spawn_context_and_success_audit(project):
+    root, _, _, _ = project
+    sid = "native-spawn-fixture"
+    native_hook(project, "rtl-audit-init.sh", {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+        "source": "startup", "transcript_path": None, "permission_mode": "default",
+    })
+    audit = root / ".rat/audit" / sid
+    trace = audit / "trace.jsonl"
+    initial = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert [entry["event"] for entry in initial] == ["session_start"]
+    manifest = root / ".rat/state/spawn-context.json"
+    call = native_spawn_payload(root, "spawn-rtl-001", "rtl-agent-team:p4-implement-orchestrator")
+    native_hook(project, "rtl-spawn-context.sh", {**call, "hook_event_name": "PreToolUse"})
+    assert manifest.is_file(), "native agent_type did not initialize spawn context"
+    context = json.loads(manifest.read_text())
+    assert context["pipeline"]["current_phase"] == 4
+    assert context["pipeline"]["skill_invoked"] == "rtl-p4-implement"
+    assert Path(context["project_root"]).resolve() == root.resolve()
+    start = [json.loads(line) for line in trace.read_text().splitlines()][-1]
+    assert start["event"] == "spawn_start"
+    assert start["agent"] == "p4-implement-orchestrator"
+    assert start["status"] == "started"
+    assert start["tool_use_id"] == call["tool_use_id"]
+    assert any("Synthetic RTL implementation task" in prompt.read_text()
+               for prompt in (audit / "prompts").glob("*.md"))
+    result = native_hook(project, "rtl-audit-spawn-complete.sh", {
+        **call, "hook_event_name": "PostToolUse",
+        "tool_response": json.dumps({"agent_id": "00000000-0000-4000-8000-000000000001",
+                                     "nickname": "fixture"}),
+    })
+    assert result["hookSpecificOutput"]["additionalContext"] == "[SPAWN OK] p4-implement-orchestrator"
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert [event["event"] for event in events] == ["session_start", "spawn_start", "spawn_complete"]
+    assert [event["seq"] for event in events] == [1, 2, 3]
+    assert events[-1]["agent"] == start["agent"]
+    assert events[-1]["status"] == "success"
+    assert events[-1]["tool_use_id"] == start["tool_use_id"]
+
+
+def test_native_codex_spawn_does_not_invent_rat_attribution_or_success(project):
+    root, _, _, _ = project
+    sid = "native-spawn-fixture"
+    native_hook(project, "rtl-audit-init.sh", {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+        "source": "startup", "transcript_path": None, "permission_mode": "default",
+    })
+    trace = root / ".rat/audit" / sid / "trace.jsonl"
+    original = trace.read_bytes()
+    manifest = root / ".rat/state/spawn-context.json"
+    for role in ("default", "other-plugin:p4-implement-orchestrator", "p4-implement-orchestrator"):
+        call = native_spawn_payload(root, "unrelated-" + role.replace(":", "-"), role)
+        # Native tool events must not use a Claude-only field to spoof attribution.
+        call["tool_input"]["subagent_type"] = "rtl-agent-team:p4-implement-orchestrator"
+        native_hook(project, "rtl-spawn-context.sh", {**call, "hook_event_name": "PreToolUse"})
+        native_hook(project, "rtl-audit-spawn-complete.sh", {
+            **call, "hook_event_name": "PostToolUse",
+            "tool_response": json.dumps({"agent_id": "00000000-0000-4000-8000-000000000002",
+                                         "nickname": None}),
+        })
+        assert not manifest.exists(), role
+        assert trace.read_bytes() == original, role
+    failed = native_spawn_payload(root, "spawn-failed", "rtl-agent-team:rtl-coder")
+    # Failure text is a conservative negative control; the real host may omit
+    # PostToolUse on a failed spawn entirely.
+    result = native_hook(project, "rtl-audit-spawn-complete.sh", {
+        **failed, "hook_event_name": "PostToolUse",
+        "tool_response": "collab spawn failed: fixture failure",
+    })
+    assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert trace.read_bytes() == original
