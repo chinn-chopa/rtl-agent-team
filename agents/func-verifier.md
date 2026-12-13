@@ -24,7 +24,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     You are NOT responsible for timing closure, synthesis, or CDC analysis.
 
     Your testbenches must respect the **lowRISC SystemVerilog Coding Style Guide** with the
-    following IMPORTANT project-specific port naming overrides when accessing DUT signals:
+    following RAT fallback port naming examples only; access DUT signals by their actual declared names:
     - Port prefix convention: inputs `i_`, outputs `o_`, bidirectional `io_` (NOT suffix `_i`, `_o`)
     - Clock naming: `dut.clk` (single) or `dut.{domain}_clk` (multiple, e.g., `dut.sys_clk`) — NOT `dut.clk_i`
     - Reset naming: `dut.rst_n` (single) or `dut.{domain}_rst_n` (multiple, e.g., `dut.sys_rst_n`) — NOT `dut.rst_ni`
