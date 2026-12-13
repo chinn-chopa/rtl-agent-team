@@ -339,7 +339,10 @@ guards the runner's declared writes, not arbitrary trusted tool or project
 code or concurrent external filesystem changes.
 
 Native ownership persists an atomic state receipt next to the lock, recording
-the owner PID, process identity and host. Before starting any tool it records
+the owner PID, process identity, host and directory generation (volume, file
+index, creation time). Receipts require a matching plain directory at every
+transition; missing, malformed, old-schema and foreign-host receipts do not
+authorize existing namespaces. Before starting any tool it records
 "executing"; only a normal return from the Job Object runner (confirmed empty
 process tree) restores "active". After the adapter finishes its evidence or
 report lifecycle normally, it publishes "drained". Nonzero tool exit with
@@ -351,8 +354,11 @@ For a local Windows workspace, clean --local --experiment <id> or
 clean --local --all takes the same persistent per-ID lock and deletes only a
 plain directory with a valid drained receipt. Busy, unknown and uncertain
 namespaces are preserved, reported and return status 3 (other drained IDs
-can still be cleaned). The lock and state receipt survive cleanup and are never
-replaced as part of deleting an experiment. A drained ID can be reused.
+can still be cleaned). The lock file survives cleanup without replacement. Only after successful
+deletion is the receipt atomically changed to "removed", with no directory
+generation. A drained ID can be reused only with its original directory; a
+removed ID must create its directory exclusively under the lock. A stale
+drain receipt never authorizes a replacement namespace.
 Existing namespaces without a native receipt and aborted owners cannot be
 reused automatically; choose a fresh ID. Recovery of uncertain namespaces
 requires a separately qualified positive proof of process-tree termination;

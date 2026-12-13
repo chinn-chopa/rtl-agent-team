@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.14",
-      "sha256": "c87373f9c2ec465f1481d1a29985fa16acad2fb7813b8c6e32101019a37d8dee"
+      "version": "1.0.15",
+      "sha256": "a9738ddd8048f285bae56f380515dc7b051685af372516c71cc82b05b34deb77"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",

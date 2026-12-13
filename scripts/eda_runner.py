@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.14
+# rat-version: 1.0.15
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -104,14 +104,17 @@ def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float
             raise ValueError(f"refusing symlink execution result: {receipt}")
         receipt.unlink(missing_ok=True)
         if experiment_state is not None:
-            if read_windows_experiment_state(experiment_state) != "active":
+            directory = root / "experiment" / os.environ["RAT_EXPERIMENT_ID"]
+            if read_windows_experiment_state(experiment_state, directory) != "active":
                 raise ValueError("experiment process-tree state is uncertain")
-            write_windows_experiment_state(experiment_state, "executing")
+            write_windows_experiment_state(experiment_state, directory, "executing")
         status, termination, console_complete = execute_windows(argv, log, timeout, stall, cwd, env)
         # A normal return from execute_windows proves the Job Object is empty.
         # An exception leaves "executing" intact even if the caller catches it.
         if experiment_state is not None:
-            write_windows_experiment_state(experiment_state, "active")
+            if read_windows_experiment_state(experiment_state, directory) != "executing":
+                raise ValueError("experiment process-tree state changed during execution")
+            write_windows_experiment_state(experiment_state, directory, "active")
         return _execution_result(argv, root, log, status, termination, started,
                                  console_complete=console_complete)
     if timeout <= 0 or stall < 0:
@@ -646,7 +649,22 @@ def windows_experiment_lock(root: Path, name: str) -> Path:
     return locks / (name.casefold() + ".lock")
 
 
-def read_windows_experiment_state(path: Path) -> str | None:
+def windows_directory_generation(directory: Path) -> list[int] | None:
+    """Bind ownership to a plain Windows directory, not just its name."""
+    windows_plain_directory(directory.parent.parent, directory)
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        return None
+    generation = [info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", 0)]
+    if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"invalid Windows experiment directory: {directory}")
+    if any(type(value) is not int or value <= 0 for value in generation):
+        raise ValueError(f"cannot identify Windows directory generation: {directory}")
+    return generation
+
+
+def read_windows_experiment_state(path: Path, directory: Path) -> str | None:
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -655,34 +673,49 @@ def read_windows_experiment_state(path: Path) -> str | None:
             or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ValueError(f"invalid Windows experiment state file: {path}")
     receipt = json.loads(path.read_text(encoding="utf-8"))
-    if (not isinstance(receipt, dict) or receipt.get("state") not in ("active", "executing", "drained")
+    if (not isinstance(receipt, dict) or type(receipt.get("version")) is not int
+            or receipt["version"] != 2 or receipt.get("state") not in ("active", "executing", "drained", "removed")
             or type(receipt.get("pid")) is not int or receipt["pid"] <= 0
             or not isinstance(receipt.get("identity"), str) or not receipt["identity"]
-            or not isinstance(receipt.get("host"), str) or not receipt["host"]):
-        raise ValueError(f"invalid Windows experiment state: {path}")
+            or receipt.get("host") != socket.gethostname()):
+        raise ValueError(f"invalid or foreign Windows experiment state: {path}")
+    generation = receipt.get("generation")
+    if (("generation" not in receipt)
+            or (receipt["state"] == "removed" and generation is not None)
+            or (receipt["state"] != "removed" and
+                (not isinstance(generation, list) or len(generation) != 3
+                 or any(type(value) is not int or value <= 0 for value in generation)))
+            or generation != windows_directory_generation(directory)):
+        raise ValueError(f"experiment directory generation differs from ownership receipt: {directory}")
     return receipt["state"]
 
 
-def write_windows_experiment_state(path: Path, state: str) -> None:
+def write_windows_experiment_state(path: Path, directory: Path, state: str) -> None:
     identity = process_identity(os.getpid())
     if not identity:
         raise ValueError("cannot identify the native experiment owner")
-    atomic_json(path, {"state": state, "pid": os.getpid(),
-                       "identity": identity, "host": socket.gethostname()})
+    generation = windows_directory_generation(directory)
+    if (generation is None) != (state == "removed"):
+        raise ValueError(f"experiment directory does not match state {state}: {directory}")
+    atomic_json(path, {"version": 2, "state": state, "generation": generation,
+                       "pid": os.getpid(), "identity": identity, "host": socket.gethostname()})
 
 
 @contextmanager
 def windows_experiment_state(path: Path, directory: Path):
     # The caller holds the persistent per-ID lock throughout this context.
-    previous = read_windows_experiment_state(path)
-    if previous != "drained" and (previous is not None or directory.exists()):
+    previous = read_windows_experiment_state(path, directory)
+    if previous in (None, "removed"):
+        # Exclusive creation refuses an unknown directory, even with an old receipt.
+        directory.mkdir(exist_ok=False)
+    elif previous != "drained":
         raise ValueError(f"experiment state is uncertain; preserve the namespace: {directory.name}")
-    write_windows_experiment_state(path, "active")
+    write_windows_experiment_state(path, directory, "active")
     yield
     # Do not publish a drain receipt if an exception escaped the adapter,
     # or if execute_windows raised and the adapter handled the exception.
-    if read_windows_experiment_state(path) == "active":
-        write_windows_experiment_state(path, "drained")
+    if read_windows_experiment_state(path, directory) == "active":
+        write_windows_experiment_state(path, directory, "drained")
 
 
 def windows_experiment_output(root: Path, value: str, cleanup: ExitStack) -> tuple[Path, Path | None]:
@@ -1261,10 +1294,11 @@ def clean_windows_experiments(args, root: Path, config: dict, names: list[str]) 
                 raise ValueError("no native ownership receipt")
             with locked_file(lock, blocking=False):
                 windows_plain_directory(root, directory)
-                if read_windows_experiment_state(lock.with_suffix(".state.json")) != "drained":
+                state = lock.with_suffix(".state.json")
+                if read_windows_experiment_state(state, directory) != "drained":
                     raise ValueError("process-tree drain not confirmed")
-                if directory.exists():
-                    shutil.rmtree(directory)
+                shutil.rmtree(directory)
+                write_windows_experiment_state(state, directory, "removed")
             print(f"removed local experiment: {name}", file=sys.stderr)
         except (OSError, ValueError) as exc:
             incomplete = True
