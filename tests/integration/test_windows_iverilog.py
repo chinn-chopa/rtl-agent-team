@@ -262,3 +262,99 @@ def test_unowned_native_output_cannot_enter_experiment_through_junction(project)
         assert not (root / ".rat/state/verify-evidence.json").exists()
     finally:
         alias.rmdir()
+
+
+def clean_native(root, *options):
+    return subprocess.run([sys.executable, str(REPO_ROOT / "scripts/eda_runner.py"),
+                           "clean", "--root", str(root), "--local", *options],
+                          cwd=root, capture_output=True, text=True, timeout=30)
+
+
+def test_native_cleanup_requires_drained_owner_and_keeps_lock(project, monkeypatch):
+    from scripts.rat_file_lock import locked_file
+
+    root, _, _, _ = project
+    bench(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "done")
+    result = invoke(project)
+    assert result.returncode == 0, result.stdout + result.stderr
+    experiment = root / "experiment/done"
+    lock = root / "experiment/.rat-locks/done.lock"
+    original_lock = lock.stat()
+    log = Path(records(root)[-1]["log"])
+    assert log.is_file()
+    with locked_file(lock, blocking=False):
+        busy = clean_native(root, "--experiment", "DONE")
+        assert busy.returncode != 0, busy.stdout + busy.stderr
+        assert log.is_file()
+    unknown = root / "experiment/unknown"
+    unknown.mkdir()
+    (unknown / "keep.txt").write_text("no verified owner")
+    partial = clean_native(root, "--all")
+    assert partial.returncode != 0, partial.stdout + partial.stderr
+    assert "unknown" in partial.stderr
+    assert not experiment.exists(), partial.stdout + partial.stderr
+    assert (unknown / "keep.txt").read_text() == "no verified owner"
+    assert os.path.samestat(original_lock, lock.stat())
+    assert pending(root) == 1
+    rerun = invoke(project)
+    assert rerun.returncode == 0, rerun.stdout + rerun.stderr
+    assert os.path.samestat(original_lock, lock.stat())
+    finished = clean_native(root, "--experiment", "done")
+    assert finished.returncode == 0, finished.stdout + finished.stderr
+    assert not experiment.exists()
+    assert lock.is_file()
+
+
+def test_native_abrupt_owner_exit_preserves_uncertain_experiment(project, monkeypatch):
+    root, _, _, _ = project
+    source = bench(root)
+    source.write_text(source.read_text().replace(
+        "integer seed, cycles;", "integer seed, cycles, gate;").replace(
+        '$display("RAT_SIM_PASS");',
+        'gate = $fopen("owner-ready", "w"); $fclose(gate);\n'
+        '  gate = 0; while (gate == 0) begin #1; gate = $fopen("release", "r"); end\n'
+        '  $fclose(gate); $display("RAT_SIM_PASS");'))
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "aborted")
+    monkeypatch.setenv("RAT_TOOL_TIMEOUT_SECONDS", "90")
+    command = [sys.executable, str(REPO_ROOT / "scripts/eda_runner.py"),
+               "simulate-iverilog", "--root", str(root), "--sim", "iverilog",
+               "--top", "tb", "--filelist", "rtl/files.f", "--source", "rtl/tb.sv",
+               "--define", "ENABLE_TEST", "--param", "WIDTH=8", "--seed", "7",
+               "--timeout-cycles", "10", "--outdir", "sim/build"]
+    process = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    experiment = root / "experiment/aborted"
+    ready = []
+    try:
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            ready = list(experiment.rglob("owner-ready"))
+            if ready:
+                break
+            assert process.poll() is None, process.communicate()
+            time.sleep(0.05)
+        assert ready and process.poll() is None, "native simulation never reached the gate"
+        process.kill()
+        process.communicate(timeout=15)
+        assert process.returncode != 0
+        # The kernel lock is released, but that is not a drain receipt.
+        bench(root)
+        denied = invoke(project)
+        assert denied.returncode == 2, denied.stdout + denied.stderr
+        assert ready[0].is_file()
+        cleaned = clean_native(root, "--experiment", "aborted")
+        assert cleaned.returncode != 0, cleaned.stdout + cleaned.stderr
+        assert ready[0].is_file()
+        assert not (root / ".rat/state/verify-evidence.json").exists()
+        # A distinct ID remains usable; a quarantined experiment must not block the project.
+        monkeypatch.setenv("RAT_EXPERIMENT_ID", "independent")
+        other = invoke(project)
+        assert other.returncode == 0, other.stdout + other.stderr
+        assert records(root)[-1]["experiment_id"] == "independent"
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=10)
+        for marker in ready:
+            if marker.parent.is_dir():
+                (marker.parent / "release").touch()

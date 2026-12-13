@@ -1259,3 +1259,22 @@ def test_local_guard_keeps_running_when_its_reader_leaves(tmp_path):
     guard.stdout.readline()
     guard.stdout.close()  # e.g. piped through `head -1`
     assert guard.wait(timeout=20) == 0 and marker.exists()
+
+
+def test_posix_cleanup_preserves_native_experiment_lock_namespace(tmp_path):
+    parent = tmp_path / "experiment"
+    locks = parent / ".rat-locks"
+    locks.mkdir(parents=True)
+    lock = locks / "native.lock"
+    lock.write_bytes(b"persistent")
+    (parent / "native").mkdir()
+    (parent / "ordinary").mkdir()
+    result = invoke(tmp_path, "clean", "--all", "--local")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (parent / "ordinary").exists()
+    assert (parent / "native").is_dir()
+    assert lock.read_bytes() == b"persistent"
+    result = invoke(tmp_path, "clean", "--experiment", "native", "--local")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (parent / "native").is_dir()
+    assert lock.read_bytes() == b"persistent"
