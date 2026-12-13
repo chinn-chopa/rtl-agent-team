@@ -185,6 +185,10 @@ P2 and P3 each get one review. Name the open items and stop.
 
 ## Coding Convention Summary
 
+Use the approved project RTL naming and coding style (read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set; see the `systemverilog` skill). RAT defaults apply only where the project has no approved convention. Preserve approved interfaces and behavior; do not rename existing RTL solely to match RAT. Resolve material conflicts before modifying interfaces. Configured lint, functional and semantic verification remain required.
+
+RAT style defaults only where no project rule applies:
+
 - Port prefix: `i_`, `o_`, `io_`. Clock: `{domain}_clk`. Reset: `{domain}_rst_n`
 - `snake_case` or `ALL_CAPS` only. Parameters `ALL_CAPS`, localparam `L_` prefix
 - Instance `u_`, generate `gen_`, `logic` only

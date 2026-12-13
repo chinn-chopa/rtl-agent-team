@@ -137,7 +137,7 @@ Task(
            f"- Interface package: {worktree_path}/rtl/pkg/codec_if_pkg.sv (READ-ONLY)\n"
            f"- Output to: {worktree_path}/rtl/{block}/\n"
            f"Meet the required throughput, then use less area: share operators that are not needed in the same cycle and keep each shared operator busy. A μArch schedule that fixes the operator count is binding.\n"
-           f"Follow coding conventions from .claude/rules/rtl-coding-conventions.md.\n"
+           f"Follow approved project RTL style and interface contracts; .claude/rules/rtl-coding-conventions.md supplies RAT defaults only where no project rule applies.\n"
            f"DO NOT modify rtl/pkg/ or rtl/intf/ (frozen)."
 )
 ```
@@ -249,9 +249,11 @@ Owned by the wave sequencer: see "Wave Overlap Rules" in the p4-implement-orches
 }
 ```
 
-## Coding Convention Summary (Core Overrides)
+## Coding Convention Summary (Project Priority; RAT Fallback)
 
-All RTL produced in Phase 4 MUST follow:
+Use the approved project RTL naming and coding style (read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set; see the `systemverilog` skill). RAT defaults apply only where the project has no approved convention. Preserve approved interfaces and behavior; do not rename existing RTL solely to match RAT. Resolve material conflicts before modifying interfaces. Configured lint, functional and semantic verification remain required.
+
+RAT defaults (only where no approved project rule applies):
 - Port prefix: inputs `i_`, outputs `o_`, bidirectional `io_` (NOT suffix `_i`/`_o`)
 - Clock: `clk` (single domain) or `{domain}_clk` (e.g., `sys_clk`) — NOT `clk_i`, `clk_sys`
 - Reset: `rst_n` (single domain) or `{domain}_rst_n` (e.g., `sys_rst_n`) — NOT `rst_ni`
@@ -459,13 +461,8 @@ ALL of the following must be true before Phase 5:
 - [ ] docs/phase-4-rtl/stream-b-synth-estimate.md saved (synthesis smoke test — no inferred latches, no unmappable constructs)
 
 **Naming Conventions:**
-- [ ] All port names use `i_`/`o_`/`io_` prefix (NOT suffix `_i`/`_o`)
-- [ ] All clocks: `clk` or `{domain}_clk` — NOT `clk_i`, `clk_sys`
-- [ ] All resets: `rst_n` or `{domain}_rst_n` — NOT `rst_ni`
-- [ ] All instances: `u_` prefix, generates: `gen_` prefix
-- [ ] `logic` only — no `reg`/`wire` keywords
-- [ ] `always_ff`/`always_comb` — no bare `always`
-- [ ] Parameters: `UPPER_SNAKE_CASE`, localparam: `L_` prefix, types: `snake_case_t`
+- [ ] Port, clock, reset, instance, generate and identifier naming follow the approved project style (RAT defaults only if absent); existing approved interface names are preserved.
+- [ ] Legal declarations, sequential/combinational semantics and synthesizability checked; RAT stylistic type and declaration defaults apply only if no project rule exists.
 
 **Summary:**
 - [ ] docs/phase-4-rtl/phase-4-summary.md generated
