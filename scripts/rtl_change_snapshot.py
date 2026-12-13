@@ -174,12 +174,26 @@ def p5a_fresh(root, state):
     plain_stat(state.parent, directory=True)
     plain_stat(state, directory=True)
     closed = plain_stat(state / "p5a-state.json").st_mtime_ns
+    # An unfinished replacement must not authorize P5B, even after tracking
+    # cleanup. Interrupted/failed holders require explicit recovery.
+    lock = state / "p5a-rtl-changed.lock"
+    try:
+        lock.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        return 1
     try:
         edited = plain_stat(state / "p5a-rtl-changed").st_mtime_ns
     except FileNotFoundError:
         pass
     else:
         if edited >= closed:
+            return 1
+    # Replacement failures leave independent, non-retiring edit receipts.
+    # Enumerate explicitly so unreadable state is an error, not an empty glob.
+    for recovery in state.iterdir():
+        if recovery.name.startswith("p5a-rtl-changed-recovery.") and plain_stat(recovery).st_mtime_ns >= closed:
             return 1
     for track in state.glob("rtl-modified-files*.txt"):
         plain_stat(track)

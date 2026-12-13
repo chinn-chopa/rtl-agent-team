@@ -507,3 +507,157 @@ def test_native_p5b_requires_fresh_p5a_after_tracked_changes(tmp_project, resume
     fixed = native_entry(tmp_project, skill)
     assert fixed.returncode == 0, fixed.stdout + fixed.stderr
     assert ("RESUMED" if resume else "ACTIVATED") in fixed.stdout
+
+
+def _stage_p5a_tracker(tmp_path_factory, fault):
+    """Use actual hooks and measurement code, injecting only the write error."""
+    import shutil
+
+    stage = tmp_path_factory.mktemp("watermark-plugin")
+    shutil.copytree(REPO_ROOT / "hooks", stage / "hooks")
+    shutil.copytree(REPO_ROOT / "scripts", stage / "scripts")
+    helper = stage / "hooks/lib/rat-dir-util.sh"
+    # The historical in-place touch is refused in every case. The new primary
+    # atomic replacement works unless the injected rename is also refused.
+    injection = '''
+touch() {
+  case "$*" in */p5a-rtl-changed) return 1 ;; esac
+  command touch "$@"
+}
+'''
+    if fault in ("replace", "all"):
+        injection += '''
+mv() {
+  case "$*" in */p5a-rtl-changed) return 1 ;; esac
+  command mv "$@"
+}
+'''
+    if fault == "all":
+        injection += '''
+mktemp() {
+  case "$1" in */p5a-rtl-changed-recovery.*) return 1 ;; esac
+  command mktemp "$@"
+}
+'''
+    helper.write_text(helper.read_text() + injection)
+    return stage / "hooks/rtl-edit-tracker.sh"
+
+
+def _p5a_edit_fixture(project):
+    state = project / ".rat/state"
+    p5a = state / "p5a-state.json"
+    p5a.write_text('{"gates":{"p5a_exit":{"verdict":"pass"}},"status":"completed"}')
+    watermark = state / "p5a-rtl-changed"
+    watermark.touch()
+    rtl = project / "rtl/top.sv"
+    rtl.parent.mkdir()
+    rtl.write_text("module top; endmodule\n")
+    os.utime(rtl, (1000000, 1000000))
+    os.utime(watermark, (1000000, 1000000))
+    os.utime(p5a, (1000001, 1000001))
+    return state, p5a, watermark, rtl
+
+
+def _measured_p5a_edit(project, hook, rtl):
+    payload = {
+        "cwd": str(project),
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "tool_use_id": "watermark-fault",
+        "tool_name": "apply_patch",
+        "tool_input": {"command": "*** Begin Patch\n*** Update File: rtl/top.sv\n@@\n-module top; endmodule\n+module changed; endmodule\n*** End Patch"},
+    }
+    assert run_hook(hook, {**payload, "hook_event_name": "PreToolUse"}) == {"continue": True}
+    rtl.write_text("module changed; endmodule\n")
+    return run_hook(hook, {**payload, "hook_event_name": "PostToolUse"})
+
+
+@pytest.mark.parametrize("resume", [False, True])
+@pytest.mark.parametrize("fault", ["touch", "replace", "busy"])
+@pytest.mark.parametrize("retirement", ["pass", "waiver"])
+def test_failed_p5a_watermark_cannot_be_forgotten_by_verification(
+    tmp_project, tmp_path_factory, resume, fault, retirement
+):
+    """A real measured edit survives either actual Rule 5 retirement path."""
+    import hashlib
+
+    state, p5a, watermark, rtl = _p5a_edit_fixture(tmp_project)
+    skill = "rtl-agent-team:rtl-p5b-silicon-validation"
+    if resume:
+        first = native_entry(tmp_project, skill)
+        assert first.returncode == 0, first.stdout + first.stderr
+    hook = _stage_p5a_tracker(tmp_path_factory, fault)
+    lock = state / "p5a-rtl-changed.lock"
+    if fault == "busy":
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+    old_mtime = watermark.stat().st_mtime_ns
+    result = _measured_p5a_edit(tmp_project, hook, rtl)
+    assert result.get("continue") is True, result
+    assert (state / "rtl-modified-files.txt").read_text().splitlines() == ["rtl/top.sv"]
+    if fault == "busy":
+        # The competing holder, not the edit hook, retires this fixture lock.
+        assert (lock / "pid").read_text() == str(os.getpid())
+        (lock / "pid").unlink()
+        lock.rmdir()
+    receipts = list(state.glob("p5a-rtl-changed-recovery.*"))
+    if fault == "touch":
+        assert watermark.stat().st_mtime_ns > old_mtime
+        assert not receipts
+    else:
+        assert watermark.stat().st_mtime_ns == old_mtime
+        assert len(receipts) == 1 and receipts[0].is_file()
+    assert not lock.exists()
+    # Invoke the actual Stop gate, rather than deleting the track in the test.
+    if retirement == "waiver":
+        (state / "rtl-verify-waiver").touch()
+    else:
+        log = state / "passing-simulation.log"
+        log.write_text("RAT_SIM_PASS\n")
+        evidence = {"verdict": "PASS",
+                    "sources": {str(rtl.resolve()): hashlib.sha256(rtl.read_bytes()).hexdigest()},
+                    "log": str(log), "log_sha256": hashlib.sha256(log.read_bytes()).hexdigest()}
+        (state / "verify-evidence.json").write_text(json.dumps({"schema_version": 1, "runs": [evidence]}))
+    stop = run_hook(HOOKS_DIR / "rtl-verify-stop-gate.sh",
+                    {"cwd": str(tmp_project), "hook_event_name": "Stop",
+                     "stop_hook_active": False})
+    assert stop.get("decision") != "block", stop
+    assert not list(state.glob("rtl-modified-files*.txt"))
+    assert not (state / "rtl-verify-waiver").exists()
+    assert all(receipt.is_file() for receipt in receipts)
+    before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.iterdir() if p.is_file()}
+    denied = native_entry(tmp_project, skill)
+    assert denied.returncode != 0, denied.stdout + denied.stderr
+    assert "stale functional closure" in denied.stdout + denied.stderr
+    assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in state.iterdir() if p.is_file()} == before
+    # A new P5A closure fixture supersedes both ordinary and recovery receipts.
+    p5a.write_text('{"gates":{"p5a_exit":{"verdict":"pass"}},"status":"completed","fixture":"renewed"}')
+    latest = max(p.stat().st_mtime_ns for p in (rtl, watermark, *receipts))
+    os.utime(p5a, ns=(latest + 2_000_000_000,) * 2)
+    renewed = native_entry(tmp_project, skill)
+    assert renewed.returncode == 0, renewed.stdout + renewed.stderr
+    assert ("RESUMED" if resume else "ACTIVATED") in renewed.stdout
+
+
+def test_p5a_total_watermark_failure_requires_recovery(tmp_project, tmp_path_factory):
+    state, p5a, watermark, rtl = _p5a_edit_fixture(tmp_project)
+    # A previous pending track is deliberately left in the ordinary namespace.
+    track = state / "rtl-modified-files.txt"
+    track.write_text("rtl/top.sv\n")
+    hook = _stage_p5a_tracker(tmp_path_factory, "all")
+    result = _measured_p5a_edit(tmp_project, hook, rtl)
+    assert result.get("rc") == 2, result
+    assert "recover state" in result["stderr"]
+    assert track.read_text() == "rtl/top.sv\n"
+    lock = state / "p5a-rtl-changed.lock"
+    assert (lock / "pid").is_file()
+    assert not list(state.glob("p5a-rtl-changed-recovery.*"))
+    # Even retirement of the previous track must not release this guard.
+    (state / "rtl-verify-waiver").touch()
+    stop = run_hook(HOOKS_DIR / "rtl-verify-stop-gate.sh", {"cwd": str(tmp_project)})
+    assert stop.get("decision") != "block", stop
+    assert not track.exists()
+    assert lock.is_dir()
+    result = native_entry(tmp_project, "rtl-agent-team:rtl-p5b-silicon-validation")
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "stale functional closure" in result.stdout + result.stderr
+    assert not (state / "skill-active.json").exists()

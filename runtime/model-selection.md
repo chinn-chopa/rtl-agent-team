@@ -66,6 +66,17 @@ completion activation. Inspect partially initialized state and repair the report
 failure before retrying; no incomplete bootstrap is a successful entry. P5B
 checks nanosecond freshness against tracked RTL and the persistent P5A edit
 watermark, which functional-verification receipt retirement does not clear.
+Watermark refresh uses atomic replacement under a short strict lock. If
+replacement or lock admission fails, a unique persistent recovery receipt
+records the edit outside the ordinary verification tracking namespace. P5B
+checks both the watermark and recovery receipts; only a genuinely newer P5A
+closure supersedes their timestamps. If neither write can be completed, the
+edit hook exits with an explicit recovery error, retaining any lock it
+acquired. P5B refuses an unfinished watermark lock even after tracking
+retirement. Do not remove that lock merely because it is old: quiesce writers,
+repair the state storage, reconcile the edited RTL and establish fresh
+functional closure before resuming. If storage cannot retain any evidence,
+the hook cannot certify the state; stop downstream work for operator recovery.
 If the response says RESUMED, continue the existing owner's pending work;
 do not dispatch another orchestrator or restart the phase. A foreign or
 unverified owner is refused. An interrupted entry lock must be checked

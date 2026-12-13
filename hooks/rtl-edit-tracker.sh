@@ -125,12 +125,31 @@ _setup_tracking() {
 # Accepts newline-separated file paths via $1.
 _track_and_invalidate() {
   _TI_FILES="$1"
-  # Ordinary functional verification can retire the track list but cannot
-  # establish a new P5A functional closure. Keep this edit watermark.
+  # Replace the watermark rather than touching a possibly read-only old inode.
+  # Serialize replacement so concurrent writers cannot publish an older temp
+  # file after a newer watermark. Contention/failure gets its own receipt.
   _TI_CLOSURE="$STATE_DIR/p5a-rtl-changed"
-  if [ -L "$_TI_CLOSURE" ] || { [ -e "$_TI_CLOSURE" ] && [ ! -f "$_TI_CLOSURE" ]; } ||
-     ! touch "$_TI_CLOSURE"; then
-    printf '%s\n' "[RAT] Cannot persist P5A edit watermark; inspect state before any P5B handoff." >&2
+  _TI_LOCKED=false
+  _TI_RECORDED=false
+  if FLOCK_TIMEOUT=0 acquire_lock "$_TI_CLOSURE" strict; then
+    _TI_LOCKED=true
+    if ratu_state_write "$_TI_CLOSURE" </dev/null; then
+      _TI_RECORDED=true
+    fi
+  fi
+  if [ "$_TI_RECORDED" != true ]; then
+    # The unique receipt is outside Rule 5's tracking cleanup namespace.
+    if _TI_RECOVERY=$(mktemp "$STATE_DIR/p5a-rtl-changed-recovery.XXXXXX"); then
+      printf '%s\n' "[RAT] P5A watermark replacement unavailable; recorded recovery receipt: $_TI_RECOVERY" >&2
+    else
+      # Do not release an acquired lock: it is the remaining durable evidence
+      # that invalidation is incomplete. Only explicit recovery may retire it.
+      printf '%s\n' "[RAT] Cannot persist P5A invalidation. Stop downstream work and recover state; the RTL edit is not safely recorded." >&2
+      return 1
+    fi
+  fi
+  if [ "$_TI_LOCKED" = true ]; then
+    release_lock "$_TI_CLOSURE"
   fi
   if acquire_lock "$TRACK_FILE"; then
     rm -f "$STATE_DIR/rtl-verify-done" "$STATE_DIR/rtl-verify-waiver"
@@ -268,7 +287,9 @@ if [ -n "$TOOL_USE_ID" ]; then
           PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
             if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
           done)
-          [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
+          if [ -n "$PENDING_FILES" ]; then
+            _track_and_invalidate "$PENDING_FILES" || exit 2
+          fi
           _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
         fi
         DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
@@ -307,7 +328,7 @@ case "$FILE_PATH" in
       printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"ppa-loop scope edit — skipping rtl-edit staleness"}}'
       exit 0
     fi
-    _track_and_invalidate "$FILE_PATH"
+    _track_and_invalidate "$FILE_PATH" || exit 2
     _prepare_gate_output
     emit_post_context "[RTL Verify Gate] $(basename "$FILE_PATH") modified ($COUNT unverified RTL files). Run functional simulation for changed RTL; lint alone does not verify behavior. scripts/run_sim.sh records content-bound evidence after PASS. $P6_MSG"
     ;;
