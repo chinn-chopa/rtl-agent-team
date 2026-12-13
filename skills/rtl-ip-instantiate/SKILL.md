@@ -9,6 +9,7 @@ allowed-tools: Read, Write, Edit, Task, Grep, Glob
 Delegate using the current host as described in `{plugin_root}/runtime/model-selection.md`.
 
 <Purpose>
+Follow approved project RTL naming and coding style; use RAT defaults only where no approved project convention exists. Read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set (see `systemverilog`). Preserve approved interface names and behavior. Resolve material conflicts before modifying interfaces. Configured lint, functional verification and semantic checks remain required.
 Generate a convention-compliant SystemVerilog wrapper module that instantiates a third-party IP with correct port connections, parameter settings, and explicit tie-offs. Output: `rtl/ip_wrappers/{ip_name}_wrapper.sv`.
 </Purpose>
 
@@ -53,8 +54,8 @@ If missing: WARNING — halt and ask user for IP descriptor location before gene
 
 <Execution>
 1. Spawn `rtl-explorer` to read existing `rtl/ip_wrappers/` and summarise current naming conventions (port prefixes, clock/reset style, instance prefix).
-2. Spawn `rtl-architect` to read the IP descriptor — list all ports, tie-off requirements, and parameter settings; design wrapper interface mapping vendor names to project conventions (`i_`/`o_`/`io_` prefixes, `{domain}_clk`, `{domain}_rst_n`).
-3. If the vendor Verilog/SV header file is available, generate the deterministic skeleton first: `python3 {plugin_root}/skills/rtl-ip-instantiate/scripts/gen_instantiation.py <vendor_header.v> -o rtl/ip_wrappers/{ip_name}_wrapper.sv --tie "PORT=VALUE:reason" ...` (`{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`; one `--tie` per port the architect marked unused). If only a datasheet/IP-XACT exists, start from `templates/ip-wrapper-template.sv` instead.
+2. Spawn `rtl-architect` to read the IP descriptor — list all ports, tie-off requirements, and parameter settings; design wrapper interface mapping vendor names to the approved project conventions.
+3. If RAT fallback style applies and the vendor Verilog/SV header file is available, generate the deterministic skeleton first: `python3 {plugin_root}/skills/rtl-ip-instantiate/scripts/gen_instantiation.py <vendor_header.v> -o rtl/ip_wrappers/{ip_name}_wrapper.sv --tie "PORT=VALUE:reason" ...` (`{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`; one `--tie` per port the architect marked unused). For an approved alternative style, adapt an existing project wrapper or author the wrapper using its actual contract; the bundled generator and template emit RAT defaults, not arbitrary styles. If only a datasheet/IP-XACT exists, adapt `templates/ip-wrapper-template.sv` as a reference.
 4. Spawn `rtl-coder` to hand-tune `rtl/ip_wrappers/{ip_name}_wrapper.sv` per architect spec — merge/rename clock domains, give mapped ports functional names, adapt polarities, resolve all TODO markers. `logic` types only, `u_{ip_name}` instance, all ports connected or `// TIED:`, parameters documented with `// PARAM:`.
 5. Run lint: `verible-verilog-lint rtl/ip_wrappers/{ip_name}_wrapper.sv && slang rtl/ip_wrappers/{ip_name}_wrapper.sv` — fix all errors before delivering.
 6. Report wrapper path to the user.
@@ -66,19 +67,16 @@ Apply steps 1-6 to every requested IP — do not stop after the first.
 ```
 Task(subagent_type="rtl-agent-team:rtl-explorer",
      prompt="Read rtl/ip_wrappers/ and docs/ for existing wrapper patterns. Summarise: "
-            "port naming convention (i_/o_/io_ prefixes), clock naming ({domain}_clk), "
-            "reset naming ({domain}_rst_n), instance naming (u_ prefix).")
+            "actual project port, clock, reset and instance naming; RAT fallback only if absent.")
 
 Task(subagent_type="rtl-agent-team:rtl-architect",
      prompt="Read IP descriptor at docs/ip/{ip_name}.xml (or datasheet). List all ports, "
             "required tie-offs, and parameter settings. Design wrapper interface: map vendor "
-            "port names to project convention (i_/o_/io_ prefixes, {domain}_clk, {domain}_rst_n).")
+            "port names to approved project conventions without altering existing interfaces.")
 
 Task(subagent_type="rtl-agent-team:rtl-coder",
      prompt="Write rtl/ip_wrappers/{ip_name}_wrapper.sv. Instantiate {ip_name} as u_{ip_name} "
-            "with all ports connected per architect spec. Use logic only (no reg/wire). "
-            "Port prefixes: i_ input, o_ output, io_ bidirectional. "
-            "Clock: {domain}_clk, reset: {domain}_rst_n. "
+            "with all ports connected per architect spec; follow approved project names and legal types. "
             "Tied ports: // TIED: reason. Parameters: // PARAM: description.")
 ```
 </Tool_Usage>
@@ -86,7 +84,7 @@ Task(subagent_type="rtl-agent-team:rtl-coder",
 <Examples>
 <example index="1">
 <scenario>SRAM IP with 32 vendor ports; IP-XACT at docs/ip/sram.xml; project uses AXI4-Lite.</scenario>
-<expected_output>rtl-explorer confirms i_/o_ prefix style; rtl-architect maps vendor clk→sys_clk, rst_n→sys_rst_n, din→i_sram_din; rtl-coder writes wrapper with u_sram instance and logic types; lint passes.</expected_output>
+<expected_output>In this RAT-default example, rtl-explorer confirms i_/o_ prefix style; rtl-architect maps vendor clk→sys_clk, rst_n→sys_rst_n, din→i_sram_din; rtl-coder writes wrapper with u_sram instance and logic types; lint passes.</expected_output>
 </example>
 
 <example index="2">
@@ -113,11 +111,7 @@ Task(subagent_type="rtl-agent-team:rtl-coder",
 <Final_Checklist>
 - [ ] IP port list fully read from descriptor before writing wrapper.
 - [ ] All IP ports connected or explicitly tied off with `// TIED: reason` comments.
-- [ ] Wrapper ports use `i_`/`o_`/`io_` prefixes (NOT `_i`/`_o` suffix).
-- [ ] Clocks use `clk` or `{domain}_clk` naming (NOT `clk_i`).
-- [ ] Resets use `rst_n` or `{domain}_rst_n` naming (NOT `rst_ni`).
-- [ ] IP instance uses `u_` prefix (e.g., `u_{ip_name}`).
-- [ ] `logic` types only — no `reg`/`wire`.
+- [ ] Wrapper ports, clocks, resets, instances and legal signal types follow the approved project style (RAT fallback only if absent).
 - [ ] Parameters documented with `// PARAM:` comments.
 - [ ] Lint passes (Verible + slang) on generated wrapper.
 - [ ] Wrapper path reported: `rtl/ip_wrappers/{ip_name}_wrapper.sv`.

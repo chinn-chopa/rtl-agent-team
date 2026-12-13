@@ -31,7 +31,7 @@
 
 ## Convention Violations
 
-<!-- i_/o_ prefix, {domain}_clk, {domain}_rst_n, logic only, u_ instance, gen_ generate -->
+<!-- Applicable project rule source; RAT naming examples only if no approved project style. Distinguish NOT CHECKED from PASS. -->
 
 | # | File:Line | Rule | Found | Expected |
 |---|-----------|------|-------|----------|
