@@ -198,3 +198,96 @@ class TestInstancePrefixRule:
         ))
         assert "INSTANCE_PREFIX" not in result.stdout, result.stdout
         assert result.returncode == 0
+
+
+class TestProjectStyle:
+    """The project owns style; the RAT-only scan is not semantic lint."""
+
+    @pytest.fixture
+    def project(self, tmp_path, monkeypatch):
+        root = tmp_path / "project with spaces"
+        (root / "rtl").mkdir(parents=True)
+        (root / "RTL style.md").write_text(
+            "Use clk_i, rst_ni, data_i, data_o; instance names end in _inst.\n",
+            encoding="utf-8",
+        )
+        source = root / "rtl/dut.sv"
+        source.write_text(
+            "module dut (\n"
+            "  input logic clk_i,\n"
+            "  input logic rst_ni,\n"
+            "  input logic [7:0] data_i,\n"
+            "  output logic [7:0] data_o\n"
+            ");\n"
+            "  always_ff @(posedge clk_i or negedge rst_ni)\n"
+            "    if (!rst_ni) data_o <= '0;\n"
+            "    else data_o <= data_i;\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        monkeypatch.delenv("RAT_PROJECT_ROOT", raising=False)
+        return root, source
+
+    def _run(self, project, config=None, directory=False, env=None):
+        root, source = project
+        if config is not None:
+            (root / "rat_config.json").write_text(config, encoding="utf-8")
+        return run_script(CHECK_CONVENTIONS, str(source.parent if directory else source),
+                          cwd=root.parent, env=env)
+
+    def test_project_style_preserves_existing_interface(self, project):
+        root, source = project
+        before = source.read_bytes()
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}')
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "project style NOT CHECKED" in result.stdout
+        assert "RTL style.md" in result.stdout
+        assert "PORT_SUFFIX" not in result.stdout
+        assert "CLOCK_NAME" not in result.stdout
+        assert "RESET_NAME" not in result.stdout
+        assert source.read_bytes() == before
+
+    @pytest.mark.parametrize("config", [None, "{}", '{"project":{}}'])
+    def test_missing_setting_keeps_rat_fallback(self, project, config):
+        result = self._run(project, config)
+        assert result.returncode == 1, result.stdout + result.stderr
+        for rule in ("PORT_SUFFIX", "CLOCK_NAME", "RESET_NAME"):
+            assert rule in result.stdout
+
+    @pytest.mark.parametrize("config", [
+        '{"project":{"rtl_style":null}}',
+        '{"project":{"rtl_style":""}}',
+        '{"project":{"rtl_style":true}}',
+        '{"project":{"rtl_style":"missing.md"}}',
+        '{"project":{"rtl_style":"../outside.md"}}',
+        '{"project":{"rtl_style":"RTL style.md","rtl_style":"missing.md"}}',
+        '{"project":{"rtl_style":"RTL style.md"},"project":{}}',
+        '{"project":[]}',
+        '{invalid',
+    ])
+    def test_invalid_or_conflicting_project_config_is_error(self, project, config):
+        result = self._run(project, config)
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "rtl_style" in result.stderr or "rat_config.json" in result.stderr
+        assert "VERDICT: PASS" not in result.stdout
+
+    def test_project_style_does_not_skip_declaration_order(self, project):
+        _, source = project
+        source.write_text(
+            "module dut;\n"
+            "  assign data_o = data_i;\n"
+            "  logic data_i;\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}', directory=True)
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "DECL_ORDER" in result.stdout
+
+    def test_explicit_root_cannot_select_another_project(self, project):
+        root, _ = project
+        other = root.parent / "other"
+        other.mkdir()
+        (other / "rat_config.json").write_text("{}", encoding="utf-8")
+        result = self._run(project, env={"RAT_PROJECT_ROOT": str(other)})
+        assert result.returncode == 2, result.stdout + result.stderr
