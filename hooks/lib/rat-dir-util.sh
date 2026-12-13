@@ -45,8 +45,25 @@ ratu_state_write() {
   return 1
 }
 
+# Git Bash/MSYS accepts native Windows paths in filesystem calls, but the
+# lexical POSIX normalizer below needs a consistent absolute spelling.
+ratu_shell_path() {
+  case "$1" in
+    [A-Za-z]:/*|[A-Za-z]:\\*|\\\\*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -u -- "$1"
+        return
+      fi
+      ;;
+  esac
+  printf '%s\n' "$1"
+}
+
 ratu_normalize_path() {
-  _RNP_VALUE="$1" _RNP_BASE="$2" _RNP_ROOT="$3" awk 'BEGIN {
+  _RNP_VALUE=$(ratu_shell_path "$1") || return 1
+  _RNP_BASE=$(ratu_shell_path "$2") || return 1
+  _RNP_ROOT=$(ratu_shell_path "$3") || return 1
+  _RNP_VALUE="$_RNP_VALUE" _RNP_BASE="$_RNP_BASE" _RNP_ROOT="$_RNP_ROOT" awk 'BEGIN {
     value = ENVIRON["_RNP_VALUE"]
     base = ENVIRON["_RNP_BASE"]
     root = ENVIRON["_RNP_ROOT"]

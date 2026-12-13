@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure changes to project HDL across paired edit or shell tool events."""
+"""Measure HDL and explicit phase document changes across paired tool events."""
 
 import hashlib
 import json
@@ -27,6 +27,13 @@ def is_source(relative):
             and relative.parts[0] not in OUTPUT_ROOTS
             and not IGNORED_DIRS.intersection(relative.parts)
             and relative.parts[:2] != ("sim", "build")
+            and not any(char in str(relative) for char in "\r\n"))
+
+
+def is_phase_document(relative):
+    return (len(relative.parts) > 2 and relative.parts[0] == "docs"
+            and relative.parts[1] in {"phase-1-research", "phase-2-architecture", "phase-3-uarch"}
+            and not IGNORED_DIRS.intersection(relative.parts)
             and not any(char in str(relative) for char in "\r\n"))
 
 
@@ -58,7 +65,9 @@ def candidates(root, tool, payload):
     base = Path(payload.get("cwd") or root)
     paths = {(base / raw).resolve() for raw in raw_paths if raw}
     return [path for path in paths
-            if path.is_relative_to(root) and is_source(path.relative_to(root))] or None
+            if path.is_relative_to(root)
+            and (is_source(path.relative_to(root))
+                 or (tool == "apply_patch" and is_phase_document(path.relative_to(root))))] or None
 
 
 def snapshot(paths, root, identity=False):
@@ -68,7 +77,8 @@ def snapshot(paths, root, identity=False):
         if not path.is_file() or path.is_symlink():
             continue
         try:
-            values[str(path.relative_to(root))] = [digest(path), source_digest(path) if identity else None]
+            relative = path.relative_to(root)
+            values[str(relative)] = [digest(path), source_digest(path) if identity and is_source(relative) else None]
         except FileNotFoundError:
             # Another tool removed this file while we were reading the tree.
             continue
@@ -124,6 +134,9 @@ def main(root, state):
             continue
         old_raw, old_identity = (old, None) if isinstance(old, str) else old
         if old_raw == new[0]:
+            continue
+        if is_phase_document(Path(name)):
+            print(root / name)
             continue
         new_identity = source_digest(root / name)
         old_identity = old_identity or cache.get(old_raw)

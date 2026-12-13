@@ -148,6 +148,61 @@ _prepare_gate_output() {
   P6_MSG=$(_check_p6_stale "$CWD" "$STATE_DIR")
 }
 
+# Shared phase-document cascade for legacy file_path events and measured patches.
+# Emits a plain warning (if any); the caller owns the single JSON envelope.
+_phase_document_change() {
+    FILE_PATH=$1
+    # Spec Change Cascade: upstream phase doc modified → check downstream staleness
+    _CASCADE_WARN=""
+    _CASCADE_PHASE=""
+    _CASCADE_DOWNSTREAM=""
+    case "$FILE_PATH" in
+      docs/phase-1-research/*|*/docs/phase-1-research/*) _CASCADE_PHASE=1; _CASCADE_DOWNSTREAM="P2, P3, P4, P5" ;;
+      docs/phase-2-architecture/*|*/docs/phase-2-architecture/*) _CASCADE_PHASE=2; _CASCADE_DOWNSTREAM="P3, P4, P5" ;;
+      docs/phase-3-uarch/*|*/docs/phase-3-uarch/*) _CASCADE_PHASE=3; _CASCADE_DOWNSTREAM="P4, P5" ;;
+    esac
+    if [ -n "$_CASCADE_PHASE" ]; then
+      _HAS_DOWNSTREAM=false
+      case "$_CASCADE_PHASE" in
+        1|2)
+          [ -d "$CWD/docs/phase-3-uarch" ] && [ -n "$(ls "$CWD/docs/phase-3-uarch/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
+          ;;
+      esac
+      if [ "$_HAS_DOWNSTREAM" = "false" ]; then
+        [ -d "$CWD/rtl" ] && [ -n "$(ls "$CWD/rtl/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
+      fi
+      if [ "$_HAS_DOWNSTREAM" = "true" ]; then
+        _setup_tracking
+        _CASCADE_SEV="WARNING"
+        case "$FILE_PATH" in *.json) _CASCADE_SEV="CRITICAL" ;; esac
+        mkdir -p "$STATE_DIR"
+        _CASCADE_MARKER="$STATE_DIR/spec-cascade-stale-p${_CASCADE_PHASE}"
+        if [ -f "$_CASCADE_MARKER" ]; then
+          # Noise mitigation: marker already set for this phase → refresh its
+          # mtime silently. The [SPEC CASCADE] warning is emitted only on the
+          # stale transition edge (marker creation), not on every doc edit.
+          touch "$_CASCADE_MARKER"
+        else
+          touch "$_CASCADE_MARKER"
+          _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
+        fi
+      fi
+    fi
+    # Audit: log artifact_write
+    _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
+    if [ -f "$_AUDIT_LIB" ]; then
+      . "$_AUDIT_LIB"
+      _ART_SID=$(audit_session_id "$CWD")
+      if [ -n "$_ART_SID" ] && [ -d "$RAT_DIR/audit/$_ART_SID" ]; then
+        _ART_SAFE=$(jsonu_escape "$FILE_PATH")
+        audit_trace_append "$CWD" \
+          "{\"event\":\"artifact_write\",\"agent\":\"system\",\"detail\":\"${_ART_SAFE}\",\"status\":\"success\"}" \
+          >/dev/null
+      fi
+    fi
+    printf '%s' "$_CASCADE_WARN"
+}
+
 # --- End shared helpers ---
 
 # Extract file_path from tool input
@@ -172,12 +227,30 @@ if [ -n "$TOOL_USE_ID" ]; then
   if CHANGED_FILES=$(measure_changes); then
     if [ -n "$CHANGED_FILES" ]; then
       _setup_tracking
-      PENDING_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
-        if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
+      HDL_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+        _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+        case "$_changed_rel" in
+          docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*) ;;
+          *) printf '%s\n' "$_changed" ;;
+        esac
       done)
-      [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
-      _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
-      emit_post_continue
+      if [ -n "$HDL_FILES" ]; then
+        PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
+          if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
+        done)
+        [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
+        _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
+      fi
+      DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+        _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+        case "$_changed_rel" in
+          docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*)
+            _message=$(_phase_document_change "$_changed_rel")
+            [ -z "$_message" ] || printf '%s\n' "$_message"
+            ;;
+        esac
+      done)
+      emit_post_context "$DOC_MESSAGES"
     fi
     # HDL no-op or excluded output. Non-HDL edits still run the artifact hooks below.
     case "$FILE_PATH" in *.sv|*.svh|*.v|*.vh) emit_post_continue ;; esac
@@ -230,60 +303,7 @@ esac
 
 case "$FILE_PATH" in
   docs/phase-1-research/*|*/docs/phase-1-research/*|docs/phase-2-architecture/*|*/docs/phase-2-architecture/*|docs/phase-3-uarch/*|*/docs/phase-3-uarch/*)
-    # Spec Change Cascade: upstream phase doc modified → check downstream staleness
-    _CASCADE_WARN=""
-    _CASCADE_PHASE=""
-    _CASCADE_DOWNSTREAM=""
-    case "$FILE_PATH" in
-      docs/phase-1-research/*|*/docs/phase-1-research/*) _CASCADE_PHASE=1; _CASCADE_DOWNSTREAM="P2, P3, P4, P5" ;;
-      docs/phase-2-architecture/*|*/docs/phase-2-architecture/*) _CASCADE_PHASE=2; _CASCADE_DOWNSTREAM="P3, P4, P5" ;;
-      docs/phase-3-uarch/*|*/docs/phase-3-uarch/*) _CASCADE_PHASE=3; _CASCADE_DOWNSTREAM="P4, P5" ;;
-    esac
-    if [ -n "$_CASCADE_PHASE" ]; then
-      _HAS_DOWNSTREAM=false
-      case "$_CASCADE_PHASE" in
-        1|2)
-          [ -d "$CWD/docs/phase-3-uarch" ] && [ -n "$(ls "$CWD/docs/phase-3-uarch/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
-          ;;
-      esac
-      if [ "$_HAS_DOWNSTREAM" = "false" ]; then
-        [ -d "$CWD/rtl" ] && [ -n "$(ls "$CWD/rtl/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
-      fi
-      if [ "$_HAS_DOWNSTREAM" = "true" ]; then
-        _setup_tracking
-        _CASCADE_SEV="WARNING"
-        case "$FILE_PATH" in *.json) _CASCADE_SEV="CRITICAL" ;; esac
-        mkdir -p "$STATE_DIR"
-        _CASCADE_MARKER="$STATE_DIR/spec-cascade-stale-p${_CASCADE_PHASE}"
-        if [ -f "$_CASCADE_MARKER" ]; then
-          # Noise mitigation: marker already set for this phase → refresh its
-          # mtime silently. The [SPEC CASCADE] warning is emitted only on the
-          # stale transition edge (marker creation), not on every doc edit.
-          touch "$_CASCADE_MARKER"
-        else
-          touch "$_CASCADE_MARKER"
-          _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
-        fi
-      fi
-    fi
-    # Audit: log artifact_write
-    _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
-    if [ -f "$_AUDIT_LIB" ]; then
-      . "$_AUDIT_LIB"
-      _ART_SID=$(audit_session_id "$CWD")
-      if [ -n "$_ART_SID" ] && [ -d "$RAT_DIR/audit/$_ART_SID" ]; then
-        _ART_SAFE=$(jsonu_escape "$FILE_PATH")
-        audit_trace_append "$CWD" \
-          "{\"event\":\"artifact_write\",\"agent\":\"system\",\"detail\":\"${_ART_SAFE}\",\"status\":\"success\"}" \
-          >/dev/null
-      fi
-    fi
-    if [ -n "$_CASCADE_WARN" ]; then
-      _SAFE_WARN=$(printf '%s' "$_CASCADE_WARN" | sed 's/"/\\"/g')
-      printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$_SAFE_WARN"
-      exit 0
-    fi
-    emit_post_continue
+    emit_post_context "$(_phase_document_change "$FILE_PATH")"
     ;;
   docs/*|*/docs/*|reviews/*|*/reviews/*)
     # Spec cascade auto-resolution: when the cross-phase-contract-validator

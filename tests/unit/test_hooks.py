@@ -5181,3 +5181,35 @@ def test_ppa_scope_edit_needs_the_floor_python_and_fails_safe(tmp_project, pytho
     context = result["hookSpecificOutput"]["additionalContext"]
     assert ("ppa-loop scope edit" in context) == in_scope
     assert (tmp_project / ".rat/state/rtl-modified-files.txt").exists() == (not in_scope)
+
+
+def test_measured_codex_mixed_patch_tracks_hdl_and_phase_documents(tmp_project):
+    """The same paired event must retain both effects, not return after HDL."""
+    source = tmp_project / "rtl/top.sv"
+    source.parent.mkdir()
+    source.write_text("module old; endmodule\n")
+    doc = tmp_project / "docs/phase-3-uarch/port contract.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("data_o: 8 bits\n")
+    hook = HOOKS_DIR / "rtl-edit-tracker.sh"
+    patch = ("*** Begin Patch\n*** Update File: rtl/top.sv\n@@\n"
+             "-module old; endmodule\n+module new; endmodule\n"
+             "*** Update File: docs/phase-3-uarch/port contract.md\n@@\n"
+             "-data_o: 8 bits\n+data_o: 9 bits\n*** End Patch\n")
+    payload = {"cwd": str(tmp_project), "session_id": "codex-fixture",
+               "tool_name": "apply_patch", "tool_use_id": "mixed-patch",
+               "tool_input": {"command": patch}}
+    run_hook(hook, {**payload, "hook_event_name": "PreToolUse"})
+    source.write_text("module new; endmodule\n")
+    doc.write_text("data_o: 9 bits\n")
+    result = run_hook(hook, {**payload, "hook_event_name": "PostToolUse"})
+    state = tmp_project / ".rat/state"
+    assert (state / "rtl-modified-files.txt").read_text().splitlines() == ["rtl/top.sv"]
+    marker = state / "spec-cascade-stale-p3"
+    assert marker.is_file()
+    assert "SPEC CASCADE" in result["hookSpecificOutput"]["additionalContext"]
+    os.utime(marker, (1000000, 1000000))
+    payload["tool_use_id"] = "mixed-noop"
+    run_hook(hook, {**payload, "hook_event_name": "PreToolUse"})
+    assert run_hook(hook, {**payload, "hook_event_name": "PostToolUse"}) == {"continue": True}
+    assert marker.stat().st_mtime == 1000000
