@@ -106,6 +106,10 @@ fi
 # Loading a Skill can still be denied after PreToolUse. Do not switch the phase,
 # discard its prior report, or deploy state until the Skill call has succeeded.
 [ "$HOOK_EVENT" != "PreToolUse" ] || emit_continue "$SETUP_HINT"
+# A resumed native action revalidates prerequisites, but must not reset its phase.
+if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ] && [ "${2:-}" = "--preflight-only" ]; then
+  emit_continue "$SETUP_HINT"
+fi
 
 # Compliance state bootstrap — iron requirement paths per phase
 # Overwrite if phase changed (prevents stale upstream paths from prior phase)

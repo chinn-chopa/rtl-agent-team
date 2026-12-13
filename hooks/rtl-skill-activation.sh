@@ -146,8 +146,25 @@ if [ -f "$TEAM_CONFIG" ] && ! teamu_config_is_stale "$STATE_DIR"; then
   fi
 fi
 
-# G6: Re-invocation handling — reset counter for same skill, skip for different skill
+# Record native ownership from the explicit entry's validated thread, not from
+# a cached audit session or a Claude fallback identifier.
+OWNER_FIELD=""
+if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ]; then
+  ENTRY_OWNER=$(jsonu_get_root_string "$INPUT" "session_id")
+  if [ -z "$ENTRY_OWNER" ] || [ "$ENTRY_OWNER" != "${CODEX_THREAD_ID:-}" ]; then
+    printf '%s\n' "[RAT] invalid native phase owner" >&2
+    exit 2
+  fi
+  OWNER_FIELD=",
+  \"owner_session_id\": \"$(jsonu_escape "$ENTRY_OWNER")\""
+fi
+
+# G6: Legacy re-invocation handling. Native resume is handled before bootstrap.
 if [ -f "$SKILL_STATE" ]; then
+  if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ]; then
+    printf '%s\n' "[RAT] refusing to replace an existing native completion state" >&2
+    exit 2
+  fi
   CURRENT_SKILL=$(sed -n 's/.*"skill"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SKILL_STATE")
   if [ "$CURRENT_SKILL" = "$SHORT_NAME" ]; then
     # Same skill re-invoked: user intentionally restarting — reset counter
@@ -187,7 +204,7 @@ if ! ratu_state_write "$SKILL_STATE" << SKILLEOF
   "compliance_authority": null,
   "max_primary": null,
   "max_fallback": null,
-  "started_at": "${TIMESTAMP}"
+  "started_at": "${TIMESTAMP}"${OWNER_FIELD}
 }
 SKILLEOF
 then

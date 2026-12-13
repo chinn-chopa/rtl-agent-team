@@ -59,8 +59,12 @@ Set `action_skill` to the exact short name of the action being executed.
 On Windows use the existing Git Bash runtime. Keep the host-provided
 `CODEX_THREAD_ID` unchanged; do not synthesize a thread ID, hook event or
 permission grant. Use the actual command exit status: on nonzero, report the
-reason and stop phase dispatch (including delegation). A successful entry
+reason and stop phase dispatch (including delegation). A successful new entry
 initializes existing phase/completion state; it is not an EDA verdict.
+If the response says RESUMED, continue the existing owner's pending work;
+do not dispatch another orchestrator or restart the phase. A foreign or
+unverified owner is refused. An interrupted entry lock must be checked
+before recovery, never removed merely because it is old.
 Run this once for the top-level invocation, not for individual workers or
 nested action handoffs. Do not retry entry to make an incomplete gate pass.
 On Claude Code retain its normal Skill/slash-command hooks; do not run the

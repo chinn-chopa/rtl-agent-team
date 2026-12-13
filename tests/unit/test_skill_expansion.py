@@ -210,6 +210,7 @@ def test_native_entry_preserves_active_owner_progress(tmp_project, foreign):
     state = tmp_project / ".rat/state"
     active = state / "skill-active.json"
     progress = json.loads(active.read_text())
+    assert progress["owner_session_id"] == owner
     progress["pending"] = "fixture remaining criterion"
     progress["iteration"] = 3
     active.write_text(json.dumps(progress))
@@ -221,6 +222,7 @@ def test_native_entry_preserves_active_owner_progress(tmp_project, foreign):
     assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
             for p in state.iterdir() if p.is_file()} == snapshot
     assert not list(state.glob("*.lock"))
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
 
 
 def test_native_entry_does_not_adopt_unowned_legacy_loop(tmp_project):
@@ -234,6 +236,7 @@ def test_native_entry_does_not_adopt_unowned_legacy_loop(tmp_project):
     assert result.returncode != 0, result.stdout + result.stderr
     assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == before
     assert not list(state.glob("*.lock"))
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
 
 
 def test_native_entry_concurrent_threads_have_one_owner(tmp_project):
@@ -250,3 +253,34 @@ def test_native_entry_concurrent_threads_have_one_owner(tmp_project):
     active = json.loads((state / "skill-active.json").read_text())
     assert active["owner_session_id"] == winners[0]
     assert not list(state.glob("*.lock"))
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+def test_native_entry_never_reclaims_an_existing_lock_by_age(tmp_project, monkeypatch):
+    lock = tmp_project / ".rat/phase-entry.lock"
+    lock.mkdir()
+    pid = lock / "pid"
+    pid.write_text(str(os.getpid()))
+    os.utime(lock, (1, 1))
+    monkeypatch.setenv("FLOCK_TIMEOUT", "0")
+    result = native_entry(tmp_project, "rtl-agent-team:rtl-p4-rapid-impl")
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert lock.is_dir()
+    assert pid.read_text() == str(os.getpid())
+    assert not list((tmp_project / ".rat/state").iterdir())
+
+
+def test_native_p5b_resume_revalidates_preflight_without_resetting_state(tmp_project):
+    state = tmp_project / ".rat/state"
+    p5a = state / "p5a-state.json"
+    p5a.write_text('{"gates":{"p5a_exit":{"verdict":"pass"}}}')
+    skill = "rtl-agent-team:rtl-p5b-silicon-validation"
+    first = native_entry(tmp_project, skill)
+    assert first.returncode == 0, first.stdout + first.stderr
+    p5a.write_text('{"gates":{"p5a_exit":{"verdict":"fail"}}}')
+    snapshot = {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()}
+    repeat = native_entry(tmp_project, skill)
+    assert repeat.returncode != 0
+    assert "P5A" in repeat.stdout + repeat.stderr
+    assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == snapshot
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
