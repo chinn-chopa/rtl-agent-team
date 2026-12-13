@@ -220,12 +220,20 @@ def test_native_cocotb_experiment_ownership(project, monkeypatch):
     installed = subprocess.run([str(bash), str(installer), str(root)], cwd=root,
                                capture_output=True, text=True, timeout=60)
     assert installed.returncode == 0, installed.stdout + installed.stderr
-    result = invoke(project, "--seeds", "2", wrapper=root / "sim/scripts/run_regression.sh")
+    # Match the original runner path/hash for a failed-case rerun. A managed
+    # installation has a different bound runner path and is checked separately.
+    result = invoke(project, "--seeds", "2")
     assert result.returncode == 0, result.stdout + result.stderr
     repaired = records(root)[-1]
     assert repaired["experiment_id"] == "trial-1"
     assert repaired["verdict"] == "PASS"
     assert Path(repaired["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
     assert Path(repaired["seed_results"]["2"]["path"]).is_file()
-    assert pending(root, root / "lib/verify_evidence.py") == 0
+    assert pending(root) == 0
     assert Path(record["log"]).is_file()
+    result = invoke(project, "--seeds", "1", wrapper=root / "sim/scripts/run_regression.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    managed = records(root)[-1]
+    assert managed["experiment_id"] == "trial-1" and managed["verdict"] == "PASS"
+    assert Path(managed["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert pending(root, root / "lib/verify_evidence.py") == 0

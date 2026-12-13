@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.11
+# rat-version: 1.0.12
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1630,15 +1630,15 @@ def simulate_iverilog_windows(args, root: Path, config: dict, cleanup: ExitStack
         label="run_sim"))
 
 
-def lint_slang_windows(args, root: Path, config: dict) -> int:
+def lint_slang_windows(args, root: Path, config: dict, cleanup: ExitStack) -> int:
     """Run the existing slang lint policy with native Windows argv and logs."""
     from rat_windows_process import resolve_executable
 
     if os.name != "nt":
         raise ValueError("lint-slang is the native Windows run_lint adapter")
-    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+    if (backend(config) not in ("auto", "local")
             or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
-        raise ValueError("native Windows lint supports only local execution without experiments or context")
+        raise ValueError("native Windows lint supports only local execution without context")
     tool = args.tool
     if tool in ("", "auto"):
         tool = config.get("preferences", {}).get("lint") or "verilator"
@@ -1676,7 +1676,10 @@ def lint_slang_windows(args, root: Path, config: dict) -> int:
     stall = float(settings.get("stall_seconds", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
         raise ValueError("native slang time limits must be finite and valid")
-    outdir = windows_unowned_output(root, args.outdir)
+    if os.environ.get("RAT_EXPERIMENT_ID"):
+        outdir = windows_experiment_output(root, args.outdir, cleanup)
+    else:
+        outdir = windows_unowned_output(root, args.outdir)
     if not outdir.is_relative_to(root) or outdir == root:
         raise ValueError("native Windows lint output must be a subdirectory of the project")
     # Keep the existing flat report layout but make every report unique.
@@ -2051,7 +2054,8 @@ def main() -> int:
             with ExitStack() as cleanup:
                 return simulate_iverilog_windows(args, root, config, cleanup)
         if args.command == "lint-slang":
-            return lint_slang_windows(args, root, config)
+            with ExitStack() as cleanup:
+                return lint_slang_windows(args, root, config, cleanup)
         if args.command == "regress-cocotb":
             return regress_cocotb_windows(args, root, config)
         return run(args, root, config) if args.command == "run" else dispatch(args, root, config)

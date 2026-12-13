@@ -336,7 +336,7 @@ directories. Managed native output paths (including raw run logs, verify-run
 summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
 without ownership, including through an existing directory junction. This
 guards the runner's declared writes, not arbitrary trusted tool or project
-code or concurrent external filesystem changes. Windows cleanup/recovery and the other native wrappers are
+code or concurrent external filesystem changes. Windows cleanup/recovery and native cocotb experiments are
 separate qualification slices; do not manually delete active namespaces. Native replay is represented
 by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows
@@ -360,7 +360,10 @@ with actual argv and termination. The summary is read from the complete log,
 not the best-effort console mirror. Native lint never creates functional
 verification evidence or clears tracked RTL. POSIX lint behavior is unchanged.
 Other linters, waiver/script options, filelist library directives, shell setup,
-remote backends and experiments are explicitly unsupported in this slice.
+remote backends are explicitly unsupported in this slice. Slang accepts
+RAT_EXPERIMENT_ID using the same persistent per-ID lock and output mapping
+as native Icarus; it holds ownership through receipt publication and summary
+generation, without publishing functional verification evidence.
 The Windows Icarus CI job additionally downloads the official slang v12.2
 Windows x86-64 archive, verifies its pinned SHA-256 before extraction and
 execution, and runs real semantic lint positive/negative, strict/TB,

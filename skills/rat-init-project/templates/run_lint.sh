@@ -126,8 +126,8 @@ native_lint_path() {
 }
 
 native_windows_lint() {
-  if [[ -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$WAIVER$SCRIPT_PATH" ]]; then
-    echo "ERROR: native Windows lint supports local slang without experiments, context, remote mode, waiver or script" >&2
+  if [[ -n "${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$WAIVER$SCRIPT_PATH" ]]; then
+    echo "ERROR: native Windows lint supports local slang without context, remote mode, waiver or script" >&2
     return 2
   fi
   if [[ ! -f "$_TOOL_RUNNER_RUNTIME" ]]; then
@@ -389,4 +389,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.2
+# rat-version: 1.0.3
