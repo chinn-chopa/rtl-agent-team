@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "source": "https://github.com/chinn-chopa/agent-dev-toolkit/issues/315#issuecomment-7565596629",
+  "additional": [
+    "https://github.com/chinn-chopa/agent-dev-toolkit/issues/315#issuecomment-7528922877",
+    "https://github.com/chinn-chopa/agent-dev-toolkit/issues/315#issuecomment-7565718442",
+    "https://github.com/chinn-chopa/agent-dev-toolkit/pull/355#issuecomment-7626921165"
+  ],
+  "fixture": "Reuse the original synthetic rat_fifo fixture and independent scoreboard/vectors from local G15/G18 and S5c receipts; do not fabricate missing fixture bytes or regenerate the oracle from DUT. If unavailable, record BLOCKED. No real project RTL.",
+  "receipt_fields": [
+    "candidate_sha",
+    "baseline_sha",
+    "adt_sha",
+    "source_and_installed_inventory_hashes",
+    "host_build",
+    "codex_version_and_launch_route",
+    "python_path_version",
+    "shell",
+    "tool_versions_and_hashes",
+    "profile_scope_and_ownership",
+    "actual_event_and_session_ids",
+    "input_hashes",
+    "command_and_exit",
+    "output_receipt_hashes",
+    "expected",
+    "observed",
+    "status",
+    "blocker_or_review_link"
+  ],
+  "status_vocabulary": [
+    "PASS",
+    "FAIL",
+    "BLOCKED",
+    "NOT_RUN"
+  ],
+  "cases": [
+    {
+      "id": "Q-CATALOG",
+      "gate": "G15/Q1",
+      "prior": "historical PASS; candidate static #10 catalog PASS; integrated/native NOT_RUN",
+      "action": "Compare exact candidate Git role/skill paths/modes/blobs with oracle plus independent reviewed overrides; compare complete actually installed native payload against verified source (not a hardcoded historical file count).",
+      "expected": "91 original role paths and 56 original skill paths; no missing, unexpected or unreviewed content; one owner; no cache edits.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-OWNER",
+      "gate": "G15/Q1/Q3",
+      "prior": "BLOCKED (legacy v1 duplicate; CODEX_HOME alone insufficient)",
+      "action": "Read actual plugin/skill inventory in approved isolated scope, before and after restart; check disabled/missing plugin negative, 4 ADT RTL supplements, name collision rtl-verification; snapshot paths/receipts and outside-scope sentinels.",
+      "expected": "Exactly one effective RAT and one owner per intended skill; no hidden external-user fallback; no changes to global defaults or active cache. If fresh scope cannot be isolated, BLOCKED.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-RUNTIME",
+      "gate": "G15/Q2",
+      "prior": "FAIL fcntl; worker env BLOCKED",
+      "action": "Supported stable Windows CLI route; CPython 3.14.x same actual exe in shell, original helpers, parent and child; RAT_DATA_DIR actual scoped native plugin data; paths with spaces; review enabled and verify-run help; direct runner and lock failure checks.",
+      "expected": "No import crash, same expected interpreter and data/project root, no silent fallback to other Python, no host policy bypass; preserve ADT Python.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-MODEL",
+      "gate": "G15/Q5",
+      "prior": "FAIL catalog error; valid empty/auto rejection NOT_RUN",
+      "action": "Use #1 resolver via actual selected interpreter; valid empty catalog, failed/nonzero/timeout/malformed catalog, explicit and automatic accepted/rejected ID; repeat real representative parent-child handoff only.",
+      "expected": "Successful empty inherits; failed lookup nonzero with no ID; explicit/auto invalid is rejected; actual accepted model and child result recorded; cross-review aborts on catalog error.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-TRUST",
+      "gate": "G15/Q3/Q4",
+      "prior": "BLOCKED",
+      "action": "Inspect approved native marketplace and hook trust through supported CLI, actual SessionStart plus Pre/Post and Stop in a real turn; record shell, payload/event IDs, exit and side effects; no bypass or manual hook replay as live proof.",
+      "expected": "Expected hooks dispatched only by host trust; negative absent/disabled/untrusted probe in disposable scope; if prompt/approval unavailable mark BLOCKED.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-PHASE",
+      "gate": "G18/Q4/Q7",
+      "prior": "BLOCKED automatic approval/gates",
+      "action": "Reuse accepted FIFO and P1-P3 artifacts; attempt P4 before approval, then approve in native workflow; representative action-skill entry and P5B prerequisite; no fake Skill event; check completion, resume and nested/concurrent ownership.",
+      "expected": "Denied transition leaves state intact, approved phase acts once, no unrelated prompt/Bash activation or cross-session leakage; explicit native command distinguished from automatic hook.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-EDA",
+      "gate": "G18/Q6/Q8",
+      "prior": "historical independent FIFO PASS; RAT runner BLOCKED; CI native routes PASS",
+      "action": "On integrated pin use existing FIFO depth=3 seed=315 and original wrapper, positive Icarus; invoke installed template slang and one cocotb seed if available/required; collect actual exe, source/seed/argv/log/XML digest and result binding.",
+      "expected": "Actual runner PASS with new bound evidence; malformed HDL, missing/failing/stale/foreign-seed XML and compile-only do not clear gate. Retain prior full FIFO and Yosys evidence rather than re-running all depth/seed combinations.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-HDL",
+      "gate": "G18/Q7",
+      "prior": "historical mutation PASS / automatic Stop BLOCKED",
+      "action": "In live Codex native apply_patch invert data_o in same FIFO; record changed RTL hash; Stop/transition attempt; run real Icarus failure; restore original hash, matching seed rerun; inspect automatic tracking.",
+      "expected": "Fresh initial PASS; mutated source FAIL, Stop blocked; unrelated PASS cannot clear; actual restored source and matching fresh PASS unblock; evidence and live event correlated.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-CASCADE",
+      "gate": "G18/Q7",
+      "prior": "manual validator PASS/FAIL/PASS; automatic BLOCKED",
+      "action": "In live native apply_patch change P3 data_o width 8 to 9, leave RTL hash identical; check stale marker and actual semantic p3-p4 validator; attempt handoff; restore agreed width or approve and change downstream; rerun validator; test stale/no-op/mixed report.",
+      "expected": "Automatic invalidation and hold; real mismatch FAIL; stale/no-op/foreign/mixed report cannot resolve; real fresh semantic PASS clears via normal gate, no manual rm.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-AUDIT",
+      "gate": "G18/Q5/Q7",
+      "prior": "native delegation historical PASS; RAT audit BLOCKED",
+      "action": "Representative actual role-body worker with absolute project/plugin paths, phase, approved inputs; capture real parent/child/tool/call correlation and result for active Codex variant; negative generic/missing role and failed spawn; actual Subagent/Stop if supported.",
+      "expected": "No false attribution; only evidenced actual spawn/return recorded; no synthetic audit claimed as live; unsupported events explicit NOT_RUN/BLOCKED.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-STYLE",
+      "gate": "G18/Q8",
+      "prior": "historical project naming PASS; standalone checker FAIL",
+      "action": "Use existing project style document and R6 accepted configuration with clk_i/rst_ni/data_i/data_o; configured semantic lint including invalid HDL; missing/invalid/conflicting style; default project without override; cross R5 edit gate on styled FIFO.",
+      "expected": "Project style takes precedence only as approved R6; no forced rename or bypass of semantic/verification/declaration-order gates; invalid config fails closed; default RAT behavior unchanged.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-RECOVERY",
+      "gate": "G18/Q7",
+      "prior": "CI active recovery PASS; executing recovery HOLD",
+      "action": "Use independent disposable experiment ID; same/case alias and competing owners; compare source/receipts; active-only recovery, executing uncertainty deny reuse/cleanup; fresh ID supported; no actual reboot needed unless new evidence changes contract.",
+      "expected": "No ownership bypass, stale directory generation or unsafe cleanup; no claim of automatic crash/reboot recovery; record retained HOLD explicitly.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-P6",
+      "gate": "G18/Q8",
+      "prior": "historical Slang/Yosys/review PASS; REQ-ID and native P6 gate BLOCKED; vendor NOT_RUN",
+      "action": "Reuse verified architecture/RTL/scoreboard and generic synth receipts; run affected phase completion/REQ-ID gate on candidate; only repeat tool result if source/target/tool contract changed.",
+      "expected": "P6 actual gate and traceability observed; generic synthesis not timing/device signoff; unavailable target/license/formal/board remain NOT_RUN.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    },
+    {
+      "id": "Q-ROLLBACK",
+      "gate": "G15/Q1/Q7",
+      "prior": "candidate rollback NOT_RUN",
+      "action": "Before any later approved installation stage, record previous pin/source, inventory, ownership, receipt, state and outside-scope hashes; dry-run/rehearse native manager rollback on disposable scope.",
+      "expected": "Restore previous exact owner/pin via normal manager only; do not overwrite newly created user files or adopt incompatible state; source/cache verification after rollback; no global changes.",
+      "status": "NOT_RUN_ON_INTEGRATED_CANDIDATE"
+    }
+  ]
+}

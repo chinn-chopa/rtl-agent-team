@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "snapshot_date": "2026-12-13",
+  "main": "5ca2465ba6afcd2f94a8426d6fedbcb8b85b5bae",
+  "stable": "036d8cafb3cc408cac3783ce4c8d24f1231190ce",
+  "baseline": "cf4e473c57190529a9f7ce99e0b3a40e94d3c5f2",
+  "prs": [
+    {
+      "number": 1,
+      "scope": "R4 resolver",
+      "head": "fa69a1f389a0b8569c85f8e4c17688afd157744b",
+      "base": "5ca2465ba6afcd2f94a8426d6fedbcb8b85b5bae",
+      "run": 48496490939,
+      "conclusion": "success",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 2,
+      "scope": "R1a portable phase lock",
+      "head": "622a9c03f409abea44c911fd29c25a07e038fb43",
+      "base": "5ca2465ba6afcd2f94a8426d6fedbcb8b85b5bae",
+      "run": 48497114391,
+      "conclusion": "success",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 3,
+      "scope": "R1b evidence/PPA locks",
+      "head": "ae66f07b0dc649095280ed07da5ef994d60b76bd",
+      "base": "622a9c03f409abea44c911fd29c25a07e038fb43",
+      "run": 48502897269,
+      "conclusion": "success",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 4,
+      "scope": "R2a process identity",
+      "head": "a63d2d2cdf88c4b13629818feddf2ba12e01ab96",
+      "base": "ae66f07b0dc649095280ed07da5ef994d60b76bd",
+      "run": 48507674996,
+      "conclusion": "success",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 5,
+      "scope": "R2b.1 Job Objects",
+      "head": "8bb1c91c60d6b235b9fc933861f4a316afc9580b",
+      "base": "a63d2d2cdf88c4b13629818feddf2ba12e01ab96",
+      "run": 48519914151,
+      "conclusion": "success",
+      "delta_commits": 2,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 6,
+      "scope": "R2b.2a verify-run",
+      "head": "b9903804b72f0548c3756a06d48b037a95892b98",
+      "base": "8bb1c91c60d6b235b9fc933861f4a316afc9580b",
+      "run": 48532375244,
+      "conclusion": "success",
+      "delta_commits": 2,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 7,
+      "scope": "R2b.2b.1 Icarus",
+      "head": "d8d4806f81e636357482fa6f0b1bc89686693beb",
+      "base": "b9903804b72f0548c3756a06d48b037a95892b98",
+      "run": 48548309607,
+      "conclusion": "success",
+      "delta_commits": 2,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 8,
+      "scope": "R2b.2b.2a Slang",
+      "head": "d15b3b1b612a7540d8f89e66a5658ba295b2f62e",
+      "base": "d8d4806f81e636357482fa6f0b1bc89686693beb",
+      "run": 48556317764,
+      "conclusion": "success",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 9,
+      "scope": "R2b.2b.2b cocotb",
+      "head": "78b7f3f31731ea64da7f17fa6a36826b684223a0",
+      "base": "d15b3b1b612a7540d8f89e66a5658ba295b2f62e",
+      "run": 48617131509,
+      "conclusion": "success",
+      "delta_commits": 2,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 10,
+      "scope": "R2c/R3 ownership/CI",
+      "head": "cf4e473c57190529a9f7ce99e0b3a40e94d3c5f2",
+      "base": "78b7f3f31731ea64da7f17fa6a36826b684223a0",
+      "run": 49122269253,
+      "conclusion": "success",
+      "delta_commits": 14,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 11,
+      "scope": "R5 moving lifecycle",
+      "head": "46c21feaa051301a31ea4ce3033354d98620e99c",
+      "base": "cf4e473c57190529a9f7ce99e0b3a40e94d3c5f2",
+      "run": 49141363876,
+      "conclusion": "queued",
+      "delta_commits": 15,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    },
+    {
+      "number": 12,
+      "scope": "R6 moving style",
+      "head": "fbc9d6983d2c29037e74974829fec4bcf156d21f",
+      "base": "cf4e473c57190529a9f7ce99e0b3a40e94d3c5f2",
+      "run": 49142955254,
+      "conclusion": "queued",
+      "delta_commits": 1,
+      "draft": true,
+      "independent_review": "NOT_RUN"
+    }
+  ]
+}

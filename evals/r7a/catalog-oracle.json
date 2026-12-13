@@ -1,0 +1,2670 @@
+{
+  "schema": 1,
+  "source": {
+    "upstream": {
+      "repository": "babyworm/rtl-agent-team",
+      "commit": "5ca2465ba6afcd2f94a8426d6fedbcb8b85b5bae"
+    },
+    "release": {
+      "repository": "babyworm/rtl-agent-team",
+      "commit": "036d8cafb3cc408cac3783ce4c8d24f1231190ce"
+    },
+    "baseline": {
+      "repository": "chinn-chopa/rtl-agent-team",
+      "commit": "cf4e473c57190529a9f7ce99e0b3a40e94d3c5f2"
+    }
+  },
+  "counts": {
+    "roles": 91,
+    "skills": 56
+  },
+  "note": "Path, Git object mode/type and blob SHA from nontruncated independent GitHub Git trees. Baseline includes the one observed #10 skill delta, not an independent approval. Further candidate overrides require separately reviewed exact blobs; never derive approval from the integrated candidate under test.",
+  "entries": [
+    {
+      "path": "agents/arch-designer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "49f953b4e03118455574505ceceab427ba240633"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "49f953b4e03118455574505ceceab427ba240633"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "49f953b4e03118455574505ceceab427ba240633"
+      }
+    },
+    {
+      "path": "agents/autopilot-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "704202fa146c16e20e075e165b2dd59fae72d663"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "704202fa146c16e20e075e165b2dd59fae72d663"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "704202fa146c16e20e075e165b2dd59fae72d663"
+      }
+    },
+    {
+      "path": "agents/bfm-dev.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "67b25be168475367d90bed910daf247f9543be66"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "67b25be168475367d90bed910daf247f9543be66"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "67b25be168475367d90bed910daf247f9543be66"
+      }
+    },
+    {
+      "path": "agents/cdc-checker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c0418d699f312469d2c0572336e65564036dfba"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c25b6cc3dfb9823acd089bcc05fac640f6dd02e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c0418d699f312469d2c0572336e65564036dfba"
+      }
+    },
+    {
+      "path": "agents/cdc-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a95a4a960c6135ebcc26e9e77a91f2ca17d9a441"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "20a011f2ee9e046bda35be0f3c2a416d148e1232"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a95a4a960c6135ebcc26e9e77a91f2ca17d9a441"
+      }
+    },
+    {
+      "path": "agents/clock-architect.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19287fea97e213a56e12ad0a77c52e2ccc4119c0"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19287fea97e213a56e12ad0a77c52e2ccc4119c0"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19287fea97e213a56e12ad0a77c52e2ccc4119c0"
+      }
+    },
+    {
+      "path": "agents/cocotb-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3095c8fddfb273194d01d452566798b8480e5217"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3095c8fddfb273194d01d452566798b8480e5217"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3095c8fddfb273194d01d452566798b8480e5217"
+      }
+    },
+    {
+      "path": "agents/code-quality-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81234288c9e934241f21e190035ca56f1afaa8bf"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81234288c9e934241f21e190035ca56f1afaa8bf"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81234288c9e934241f21e190035ca56f1afaa8bf"
+      }
+    },
+    {
+      "path": "agents/codex-cross-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19c114cd57f05054499b2876530fe5cc851b3cc2"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19c114cd57f05054499b2876530fe5cc851b3cc2"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19c114cd57f05054499b2876530fe5cc851b3cc2"
+      }
+    },
+    {
+      "path": "agents/compliance-checker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3bdc5d96d3556bd378b7418b238f12a0960be998"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3bdc5d96d3556bd378b7418b238f12a0960be998"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3bdc5d96d3556bd378b7418b238f12a0960be998"
+      }
+    },
+    {
+      "path": "agents/constraint-writer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b93664d92864386b38d55a01da4ffda68683a11"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b93664d92864386b38d55a01da4ffda68683a11"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b93664d92864386b38d55a01da4ffda68683a11"
+      }
+    },
+    {
+      "path": "agents/coverage-analyst.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e05a544ffc23b6b6dbd37bb4287d17c36cea3d7b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e05a544ffc23b6b6dbd37bb4287d17c36cea3d7b"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e05a544ffc23b6b6dbd37bb4287d17c36cea3d7b"
+      }
+    },
+    {
+      "path": "agents/design-note-writer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8f6d824ed7f6da22ea3b867ea2033e584d17d22"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8f6d824ed7f6da22ea3b867ea2033e584d17d22"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8f6d824ed7f6da22ea3b867ea2033e584d17d22"
+      }
+    },
+    {
+      "path": "agents/design-quality-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6cc7ad29d4b8f9b16c6de0c78ba127064ae3f7bb"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6cc7ad29d4b8f9b16c6de0c78ba127064ae3f7bb"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6cc7ad29d4b8f9b16c6de0c78ba127064ae3f7bb"
+      }
+    },
+    {
+      "path": "agents/dft-designer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cab149d790d4747149265dd74a7f2418a7b64c5e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cab149d790d4747149265dd74a7f2418a7b64c5e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cab149d790d4747149265dd74a7f2418a7b64c5e"
+      }
+    },
+    {
+      "path": "agents/domain-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "18fa04fa71c6c9c8343b4e0eb155f999fdeb0c8d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d895fffe3c1095e36b316798d89413ce3d6a9761"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "18fa04fa71c6c9c8343b4e0eb155f999fdeb0c8d"
+      }
+    },
+    {
+      "path": "agents/dse-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bfb94b7bcf96bf1e5d261e8b47e62393538edabb"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bfb94b7bcf96bf1e5d261e8b47e62393538edabb"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bfb94b7bcf96bf1e5d261e8b47e62393538edabb"
+      }
+    },
+    {
+      "path": "agents/eda-runner.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2173f4c4842fef95b95badbae295e94d29024ed"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2173f4c4842fef95b95badbae295e94d29024ed"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2173f4c4842fef95b95badbae295e94d29024ed"
+      }
+    },
+    {
+      "path": "agents/equivalence-checker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "82f25ee16c785c4a2db4c1ea1d469ab9d7660b18"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1a6eb67f96c50c3518574667096c6b3aa2b328b"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "82f25ee16c785c4a2db4c1ea1d469ab9d7660b18"
+      }
+    },
+    {
+      "path": "agents/formal-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2b677ccb14fb03ca00a24ec1f1f6d382af74b7a"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2b677ccb14fb03ca00a24ec1f1f6d382af74b7a"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2b677ccb14fb03ca00a24ec1f1f6d382af74b7a"
+      }
+    },
+    {
+      "path": "agents/func-verifier.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7fe00c40aa8a336e922396c0a589ca9f663cf3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7fe00c40aa8a336e922396c0a589ca9f663cf3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8d7fe00c40aa8a336e922396c0a589ca9f663cf3"
+      }
+    },
+    {
+      "path": "agents/goal-clarifier.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5fb42189e96cba40babeaa92855ba263e424e3e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5fb42189e96cba40babeaa92855ba263e424e3e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5fb42189e96cba40babeaa92855ba263e424e3e"
+      }
+    },
+    {
+      "path": "agents/improvement-analyst.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e5809c529be91bacbcffe20af19769437610886c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e5809c529be91bacbcffe20af19769437610886c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e5809c529be91bacbcffe20af19769437610886c"
+      }
+    },
+    {
+      "path": "agents/integration-verifier.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "426988f81e654154650de0d0ae7a5a109637c9aa"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "426988f81e654154650de0d0ae7a5a109637c9aa"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "426988f81e654154650de0d0ae7a5a109637c9aa"
+      }
+    },
+    {
+      "path": "agents/ipxact-generator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2de389b2e83f401ffbf2b48f87aeed3a3c116b3e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2de389b2e83f401ffbf2b48f87aeed3a3c116b3e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2de389b2e83f401ffbf2b48f87aeed3a3c116b3e"
+      }
+    },
+    {
+      "path": "agents/lint-checker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "345d32de6f9c74bb42e4c530fa4cee2227515f70"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "345d32de6f9c74bb42e4c530fa4cee2227515f70"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "345d32de6f9c74bb42e4c530fa4cee2227515f70"
+      }
+    },
+    {
+      "path": "agents/p1-research-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b79d171bf05febc1e0bab30ed115f289a846168"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b79d171bf05febc1e0bab30ed115f289a846168"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b79d171bf05febc1e0bab30ed115f289a846168"
+      }
+    },
+    {
+      "path": "agents/p2-arch-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8409e6fceb906b025c2697d4637d6afbd0156dd"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8409e6fceb906b025c2697d4637d6afbd0156dd"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8409e6fceb906b025c2697d4637d6afbd0156dd"
+      }
+    },
+    {
+      "path": "agents/p3-uarch-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "782eb10532ded0d3bb815ac482bc323dc06a83da"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "782eb10532ded0d3bb815ac482bc323dc06a83da"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "782eb10532ded0d3bb815ac482bc323dc06a83da"
+      }
+    },
+    {
+      "path": "agents/p4-block-parallel-coordinator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "593dcd344590fc6c1ebcfac02163e9bad140005f"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "593dcd344590fc6c1ebcfac02163e9bad140005f"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "593dcd344590fc6c1ebcfac02163e9bad140005f"
+      }
+    },
+    {
+      "path": "agents/p4-block-worker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb40142a9533e590ce94ab2c6c183bc9b4431b9b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a274bf7a90eba677ec4caa4022320c12bbe11d9e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb40142a9533e590ce94ab2c6c183bc9b4431b9b"
+      }
+    },
+    {
+      "path": "agents/p4-implement-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "efca45ab6d663f4f7a5590f4d72a914fdeeebd38"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "29a3d77a105c4863b2df449bde5b2861f9e5afbd"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "efca45ab6d663f4f7a5590f4d72a914fdeeebd38"
+      }
+    },
+    {
+      "path": "agents/p4-rtl-sanity-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1dc9c209b371929f9a6c0f139a2dcc3178853e6"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1dc9c209b371929f9a6c0f139a2dcc3178853e6"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1dc9c209b371929f9a6c0f139a2dcc3178853e6"
+      }
+    },
+    {
+      "path": "agents/p4s-bugfix-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62af66c83d583911c5094b51201968c9d5cc44a5"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62af66c83d583911c5094b51201968c9d5cc44a5"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62af66c83d583911c5094b51201968c9d5cc44a5"
+      }
+    },
+    {
+      "path": "agents/p4s-refactor-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cd9d943fd4618d1b6e32697f4de397e4fce93742"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cd9d943fd4618d1b6e32697f4de397e4fce93742"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cd9d943fd4618d1b6e32697f4de397e4fce93742"
+      }
+    },
+    {
+      "path": "agents/p4s-unit-test-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d78040cca3fedc49cfe2f6f46845c0d68036bdcb"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d78040cca3fedc49cfe2f6f46845c0d68036bdcb"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d78040cca3fedc49cfe2f6f46845c0d68036bdcb"
+      }
+    },
+    {
+      "path": "agents/p5-verify-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a976ceb21f576913098543cbb68065163d903dcc"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a976ceb21f576913098543cbb68065163d903dcc"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a976ceb21f576913098543cbb68065163d903dcc"
+      }
+    },
+    {
+      "path": "agents/p5a-functional-closure-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b9e03dc0aff731249a6926de4a92941d66218d5"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b9e03dc0aff731249a6926de4a92941d66218d5"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b9e03dc0aff731249a6926de4a92941d66218d5"
+      }
+    },
+    {
+      "path": "agents/p5b-silicon-validation-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cb90f682b983565198c16528046409658aefb264"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cb90f682b983565198c16528046409658aefb264"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cb90f682b983565198c16528046409658aefb264"
+      }
+    },
+    {
+      "path": "agents/p5s-cdc-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f0ca4edff1b436dc77d3d93f19f7ddd9465c2c5"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1f230763a7d1d8262b6a8f15eb016dca51e2db1a"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f0ca4edff1b436dc77d3d93f19f7ddd9465c2c5"
+      }
+    },
+    {
+      "path": "agents/p5s-coverage-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b48efb758442e5f1d6e87b07aa2bf582a0a7984c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b48efb758442e5f1d6e87b07aa2bf582a0a7984c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b48efb758442e5f1d6e87b07aa2bf582a0a7984c"
+      }
+    },
+    {
+      "path": "agents/p5s-func-verify-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0f446ceb44699bdc7b37cc78b62f0b1dd84c070e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0f446ceb44699bdc7b37cc78b62f0b1dd84c070e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0f446ceb44699bdc7b37cc78b62f0b1dd84c070e"
+      }
+    },
+    {
+      "path": "agents/p5s-integration-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "70f9ab934327e01eb06b177468571bd860d8eee1"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "70f9ab934327e01eb06b177468571bd860d8eee1"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "70f9ab934327e01eb06b177468571bd860d8eee1"
+      }
+    },
+    {
+      "path": "agents/p5s-perf-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "65fafe97525aee51805287c064e35f6fe13630cf"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "65fafe97525aee51805287c064e35f6fe13630cf"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "65fafe97525aee51805287c064e35f6fe13630cf"
+      }
+    },
+    {
+      "path": "agents/p5s-protocol-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "13a9694e81b2160b431490a480e083d95fa4262d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "13a9694e81b2160b431490a480e083d95fa4262d"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "13a9694e81b2160b431490a480e083d95fa4262d"
+      }
+    },
+    {
+      "path": "agents/p5s-sva-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7a4ab0e4e975b11228a16fb73d3255bc5aa5be7"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7a4ab0e4e975b11228a16fb73d3255bc5aa5be7"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7a4ab0e4e975b11228a16fb73d3255bc5aa5be7"
+      }
+    },
+    {
+      "path": "agents/p5s-uvm-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1c0415d185db95260e090750b66525382e4be67c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1c0415d185db95260e090750b66525382e4be67c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1c0415d185db95260e090750b66525382e4be67c"
+      }
+    },
+    {
+      "path": "agents/p6-review-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "de31771cf45782a62d0c3ce84c0be42b51041e9f"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "de31771cf45782a62d0c3ce84c0be42b51041e9f"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "de31771cf45782a62d0c3ce84c0be42b51041e9f"
+      }
+    },
+    {
+      "path": "agents/p7-exploration-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d57db125c42b2a3df9403ab7474ab2e972dae46c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d57db125c42b2a3df9403ab7474ab2e972dae46c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d57db125c42b2a3df9403ab7474ab2e972dae46c"
+      }
+    },
+    {
+      "path": "agents/perf-verifier.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "db0bd6df8f331bc7bf524898d6b15e0d627d7c00"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "db0bd6df8f331bc7bf524898d6b15e0d627d7c00"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "db0bd6df8f331bc7bf524898d6b15e0d627d7c00"
+      }
+    },
+    {
+      "path": "agents/power-analyzer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e93d83f8c8f372ab358622ea310004dc51ce65de"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e93d83f8c8f372ab358622ea310004dc51ce65de"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e93d83f8c8f372ab358622ea310004dc51ce65de"
+      }
+    },
+    {
+      "path": "agents/ppa-optimizer-dc-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b784d592f1cab81d70f11b8e507c8c8b9fe64e35"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1207e883c130bb6e8c4e381128b96bd7574878fd"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b784d592f1cab81d70f11b8e507c8c8b9fe64e35"
+      }
+    },
+    {
+      "path": "agents/ppa-optimizer-dc.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e80e8dd965cfa721c846b8fdf1234d198dad852"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e80e8dd965cfa721c846b8fdf1234d198dad852"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e80e8dd965cfa721c846b8fdf1234d198dad852"
+      }
+    },
+    {
+      "path": "agents/protocol-checker.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1fd8fa0b5abfaa354fe6679afe0f16071e296509"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1fd8fa0b5abfaa354fe6679afe0f16071e296509"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1fd8fa0b5abfaa354fe6679afe0f16071e296509"
+      }
+    },
+    {
+      "path": "agents/protocol-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f67b790b37cc02e7c439453cab50588329c2235e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f67b790b37cc02e7c439453cab50588329c2235e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f67b790b37cc02e7c439453cab50588329c2235e"
+      }
+    },
+    {
+      "path": "agents/ref-model-dev.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a0837ad2e27cb1a0df7fba4c48bef6224f03d15"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a0837ad2e27cb1a0df7fba4c48bef6224f03d15"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a0837ad2e27cb1a0df7fba4c48bef6224f03d15"
+      }
+    },
+    {
+      "path": "agents/ref-model-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f172056acc7bc60daa8bb881a38b5511f9c7383a"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f172056acc7bc60daa8bb881a38b5511f9c7383a"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f172056acc7bc60daa8bb881a38b5511f9c7383a"
+      }
+    },
+    {
+      "path": "agents/regression-analyzer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b15314db4b36c754c14d21bad40f48b1d2a19c2"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b15314db4b36c754c14d21bad40f48b1d2a19c2"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b15314db4b36c754c14d21bad40f48b1d2a19c2"
+      }
+    },
+    {
+      "path": "agents/requirement-tracer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d19e2acabfb5c711ef3cdd376ae2f237a248404"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d19e2acabfb5c711ef3cdd376ae2f237a248404"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d19e2acabfb5c711ef3cdd376ae2f237a248404"
+      }
+    },
+    {
+      "path": "agents/review-refactor-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8930cd71b514a45c6eaf43b432c76ace32f1ed44"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8930cd71b514a45c6eaf43b432c76ace32f1ed44"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8930cd71b514a45c6eaf43b432c76ace32f1ed44"
+      }
+    },
+    {
+      "path": "agents/rtl-architect.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "885ac624042ecb79997dbf1113d91ff606403b8b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bd5b8d1afdd68c9e0df8ce4518451989e3e35fa4"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "885ac624042ecb79997dbf1113d91ff606403b8b"
+      }
+    },
+    {
+      "path": "agents/rtl-coder.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c9c08a32e28d64718c0b31233b7d53dfbea929c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c9c08a32e28d64718c0b31233b7d53dfbea929c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c9c08a32e28d64718c0b31233b7d53dfbea929c"
+      }
+    },
+    {
+      "path": "agents/rtl-critic.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "432410ae45562a76462c540348ad4a5ca87da234"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "432410ae45562a76462c540348ad4a5ca87da234"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "432410ae45562a76462c540348ad4a5ca87da234"
+      }
+    },
+    {
+      "path": "agents/rtl-explorer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be8bf0edda8187d148b389d791d2400c623fae1d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be8bf0edda8187d148b389d791d2400c623fae1d"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be8bf0edda8187d148b389d791d2400c623fae1d"
+      }
+    },
+    {
+      "path": "agents/rtl-planner.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2adaa1f339e63f1903c9dd8a5b67b01277db9370"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2adaa1f339e63f1903c9dd8a5b67b01277db9370"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2adaa1f339e63f1903c9dd8a5b67b01277db9370"
+      }
+    },
+    {
+      "path": "agents/security-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5973b479ed54bb8ac7f180ca76853114e1e59246"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5973b479ed54bb8ac7f180ca76853114e1e59246"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5973b479ed54bb8ac7f180ca76853114e1e59246"
+      }
+    },
+    {
+      "path": "agents/spec-analyst.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "832296cc24d704d15101c0d30ef5b51eca0ce418"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "832296cc24d704d15101c0d30ef5b51eca0ce418"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "832296cc24d704d15101c0d30ef5b51eca0ce418"
+      }
+    },
+    {
+      "path": "agents/spec-to-uarch-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f527ce99804a3e39dca078c225c9482dd9acf77"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f527ce99804a3e39dca078c225c9482dd9acf77"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f527ce99804a3e39dca078c225c9482dd9acf77"
+      }
+    },
+    {
+      "path": "agents/sva-extractor.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86bd41b938ed3cc8a2345997708c6a7e780c4111"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86bd41b938ed3cc8a2345997708c6a7e780c4111"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86bd41b938ed3cc8a2345997708c6a7e780c4111"
+      }
+    },
+    {
+      "path": "agents/synthesis-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b791306b9b96ae74d2db27715cea1a4a2481790"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b791306b9b96ae74d2db27715cea1a4a2481790"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b791306b9b96ae74d2db27715cea1a4a2481790"
+      }
+    },
+    {
+      "path": "agents/synthesizability-gate.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d859ac89dd3152f4cb8fbdcdccd93286fb72720"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d859ac89dd3152f4cb8fbdcdccd93286fb72720"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d859ac89dd3152f4cb8fbdcdccd93286fb72720"
+      }
+    },
+    {
+      "path": "agents/test-plan-writer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74593a80a71c5922f9bac9dce9105c401d51992b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74593a80a71c5922f9bac9dce9105c401d51992b"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74593a80a71c5922f9bac9dce9105c401d51992b"
+      }
+    },
+    {
+      "path": "agents/testbench-dev.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "34a35eb3dcdaa9cf2e085eebf3f170745e53c302"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "34a35eb3dcdaa9cf2e085eebf3f170745e53c302"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "34a35eb3dcdaa9cf2e085eebf3f170745e53c302"
+      }
+    },
+    {
+      "path": "agents/timing-advisor.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55b89e0120dab16efabab3d75ee0c1779fd336fa"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55b89e0120dab16efabab3d75ee0c1779fd336fa"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55b89e0120dab16efabab3d75ee0c1779fd336fa"
+      }
+    },
+    {
+      "path": "agents/uarch-designer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4dabea6b1ae735fe7f7454568bbaf90cc5c83df3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4dabea6b1ae735fe7f7454568bbaf90cc5c83df3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4dabea6b1ae735fe7f7454568bbaf90cc5c83df3"
+      }
+    },
+    {
+      "path": "agents/uarch-to-verify-orchestrator.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a64d4344723c3e94875f7d775f19dfc6fc48ae4"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a64d4344723c3e94875f7d775f19dfc6fc48ae4"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a64d4344723c3e94875f7d775f19dfc6fc48ae4"
+      }
+    },
+    {
+      "path": "agents/ultraloop-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a34a5e0308980738fff4ecf10a56d13758259e03"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a34a5e0308980738fff4ecf10a56d13758259e03"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a34a5e0308980738fff4ecf10a56d13758259e03"
+      }
+    },
+    {
+      "path": "agents/uvm-reviewer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a7af6b50a19fa45713529bc303655823a6537ea"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a7af6b50a19fa45713529bc303655823a6537ea"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a7af6b50a19fa45713529bc303655823a6537ea"
+      }
+    },
+    {
+      "path": "agents/vcodec-architecture-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ccb940ac8eb24b84e5ca5a57199502261857ce7"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4cab9dc6d3461acfeaa5d6402d7412af216a7376"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ccb940ac8eb24b84e5ca5a57199502261857ce7"
+      }
+    },
+    {
+      "path": "agents/vcodec-chief-standard-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "566720c573b4a9f2f925df2086a32ab324f456f7"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "040fc8966f4bcf0f597db65e9c956ac3bc97f135"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "566720c573b4a9f2f925df2086a32ab324f456f7"
+      }
+    },
+    {
+      "path": "agents/vcodec-filter-recon-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "605be210017e3e673aeee6cea715e80d74af1591"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "83d99afd5f40039b5a7ce1264d7d00bd6d166c15"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "605be210017e3e673aeee6cea715e80d74af1591"
+      }
+    },
+    {
+      "path": "agents/vcodec-intra-pred-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b9e3aaa57eb974c636fc3314a0aa5dcb17628b16"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "01d09f00a46a217ed81de1f2c80baad0e5a3969c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b9e3aaa57eb974c636fc3314a0aa5dcb17628b16"
+      }
+    },
+    {
+      "path": "agents/vcodec-mc-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b68981b82e9afe37cc44b560130bccbe49e87b35"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e26c5c73a6183eb4d4946c86079bf0e29cd1049"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b68981b82e9afe37cc44b560130bccbe49e87b35"
+      }
+    },
+    {
+      "path": "agents/vcodec-me-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "188ad9d9d4a55b4c9ec603b8edafaa1cab2bbb54"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4581a38eff4c49369a9de827c693c62131e885c9"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "188ad9d9d4a55b4c9ec603b8edafaa1cab2bbb54"
+      }
+    },
+    {
+      "path": "agents/vcodec-syntax-entropy-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5e8037016f221c29137315b3d4a852f50157c68e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ea7776d17def4228198f1b38a89ef5dabcc38650"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5e8037016f221c29137315b3d4a852f50157c68e"
+      }
+    },
+    {
+      "path": "agents/vcodec-transform-quant-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dc92960a21cf3f788b00f91754742f7fe750e559"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "875bf24b72d9cc18b10afd338af175d8342bc709"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dc92960a21cf3f788b00f91754742f7fe750e559"
+      }
+    },
+    {
+      "path": "agents/video-processing-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2362099a42a0a24b292eee3ecd4a1d6594e765c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8c38a214f2a75b2ac167e1e4c97357a28dba748b"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2362099a42a0a24b292eee3ecd4a1d6594e765c"
+      }
+    },
+    {
+      "path": "agents/vproc-color-format-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "306b5dfeaac178a57da8d164b2ba9a82e7f8597c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4dcdd3d5fa2280e4211d4a228608ba2b4fe9c84a"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "306b5dfeaac178a57da8d164b2ba9a82e7f8597c"
+      }
+    },
+    {
+      "path": "agents/vproc-denoise-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "879baabbfcdea33e43cec68bcb4aaaf509bba95b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d2f8a115631584005ec66f250ef3cdb03590f719"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "879baabbfcdea33e43cec68bcb4aaaf509bba95b"
+      }
+    },
+    {
+      "path": "agents/vproc-image-processing-expert.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9cba47b0cbc109b29cbf32dbbd9f65fc7f34733a"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cf8ac1578f04534286ab67a84cf2d2c58034a188"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9cba47b0cbc109b29cbf32dbbd9f65fc7f34733a"
+      }
+    },
+    {
+      "path": "agents/waveform-analyzer.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "85bd558fb88fa88e6ecdd7a27bf903dc886459c3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "85bd558fb88fa88e6ecdd7a27bf903dc886459c3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "85bd558fb88fa88e6ecdd7a27bf903dc886459c3"
+      }
+    },
+    {
+      "path": "skills/arch-review/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c432189e4c1891e360d2a4d84f80955d25b16e34"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c432189e4c1891e360d2a4d84f80955d25b16e34"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c432189e4c1891e360d2a4d84f80955d25b16e34"
+      }
+    },
+    {
+      "path": "skills/bfm-develop/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618f7a88f5b65c5cf17cfd2c6a584ce267c02624"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618f7a88f5b65c5cf17cfd2c6a584ce267c02624"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618f7a88f5b65c5cf17cfd2c6a584ce267c02624"
+      }
+    },
+    {
+      "path": "skills/codec-conformance-eval/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "488b5151f82e1b3fed247d89b5e35b5e2c5a70e5"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "488b5151f82e1b3fed247d89b5e35b5e2c5a70e5"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "488b5151f82e1b3fed247d89b5e35b5e2c5a70e5"
+      }
+    },
+    {
+      "path": "skills/codec-rd-eval/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e236bd6ede074cb8b92d08da71b685c8bae5ce30"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e236bd6ede074cb8b92d08da71b685c8bae5ce30"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e236bd6ede074cb8b92d08da71b685c8bae5ce30"
+      }
+    },
+    {
+      "path": "skills/codex-cross-review/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a33b61651b87e170ca0716c2392ad64f269b2c1c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a33b61651b87e170ca0716c2392ad64f269b2c1c"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a33b61651b87e170ca0716c2392ad64f269b2c1c"
+      }
+    },
+    {
+      "path": "skills/cross-phase-contract-validator/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a74360a5b53ee9dc92c5c35a9dbebf16e40a8695"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a74360a5b53ee9dc92c5c35a9dbebf16e40a8695"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a74360a5b53ee9dc92c5c35a9dbebf16e40a8695"
+      }
+    },
+    {
+      "path": "skills/domain-consult/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7662b6c8ef6474947b7810eac36696f018335597"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cddad03e1533cfe6dcbfa9799ce0dffeca43ce73"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7662b6c8ef6474947b7810eac36696f018335597"
+      }
+    },
+    {
+      "path": "skills/p1-spec-research/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d9ae577d2a922bc99735dd578f81561ca14de033"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "735b4f1f63ad36a214f890bc12009d3b8d2d31da"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d9ae577d2a922bc99735dd578f81561ca14de033"
+      }
+    },
+    {
+      "path": "skills/p2-arch-design/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e352b17dc6d5e36824845cfb25f8d071b5274a9e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e352b17dc6d5e36824845cfb25f8d071b5274a9e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e352b17dc6d5e36824845cfb25f8d071b5274a9e"
+      }
+    },
+    {
+      "path": "skills/rat-auto-design/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0de3f72bc84a38eaa1e93d697953052ee1e720ac"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0de3f72bc84a38eaa1e93d697953052ee1e720ac"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0de3f72bc84a38eaa1e93d697953052ee1e720ac"
+      }
+    },
+    {
+      "path": "skills/rat-doctor/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f7efb8a2b8d6f6a3996ed9e9b845648c36cb58ee"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f7efb8a2b8d6f6a3996ed9e9b845648c36cb58ee"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f7efb8a2b8d6f6a3996ed9e9b845648c36cb58ee"
+      }
+    },
+    {
+      "path": "skills/rat-dse/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "838b041aa1ae450c2f46dd52cc884e68671941dc"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "838b041aa1ae450c2f46dd52cc884e68671941dc"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "838b041aa1ae450c2f46dd52cc884e68671941dc"
+      }
+    },
+    {
+      "path": "skills/rat-init-project/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6bedcaec5fa3ddde915324e6f68298f95912a9fe"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3390b0b47f2a409d8307ab87ee845209ad50a969"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6bedcaec5fa3ddde915324e6f68298f95912a9fe"
+      }
+    },
+    {
+      "path": "skills/rat-p1p3-spec-uarch/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c403a799365f7c25ae828105188e26d0788d304d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c403a799365f7c25ae828105188e26d0788d304d"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c403a799365f7c25ae828105188e26d0788d304d"
+      }
+    },
+    {
+      "path": "skills/rat-p4p5-impl-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "14e67647afe27a7dd07090a76e6bbcfb4cb25a92"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "14e67647afe27a7dd07090a76e6bbcfb4cb25a92"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "14e67647afe27a7dd07090a76e6bbcfb4cb25a92"
+      }
+    },
+    {
+      "path": "skills/rat-refc-to-p5/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7f2349b1207b35a8095e9fa9179d80a668a9e4f"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7f2349b1207b35a8095e9fa9179d80a668a9e4f"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7f2349b1207b35a8095e9fa9179d80a668a9e4f"
+      }
+    },
+    {
+      "path": "skills/rat-setup/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "41fb75e75c4e87c53a169dd12a5a586c706ca09e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "41fb75e75c4e87c53a169dd12a5a586c706ca09e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "41fb75e75c4e87c53a169dd12a5a586c706ca09e"
+      }
+    },
+    {
+      "path": "skills/rat-tutorial/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b83173bab61474fc92b234d1a2347e40fb4e0d71"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f35811925436ff14adf848c9b813d9231c3bab56"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b83173bab61474fc92b234d1a2347e40fb4e0d71"
+      }
+    },
+    {
+      "path": "skills/rat-ultraloop-ppa/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4feb15ae07e068a302a729a70371c53f690d6f15"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4feb15ae07e068a302a729a70371c53f690d6f15"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7d7c62f68f07d3f9bbec3c1e0a578edf10858884"
+      }
+    },
+    {
+      "path": "skills/rat-ultraloop/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81055592cf03daf548a09346c56327127b570b2b"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81055592cf03daf548a09346c56327127b570b2b"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81055592cf03daf548a09346c56327127b570b2b"
+      }
+    },
+    {
+      "path": "skills/ref-model/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "37547e8618ba5f9bdf63ef9e3435609b59ab4e3c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55c7b1d70656b85f45d66c664057fbc7a2636869"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "37547e8618ba5f9bdf63ef9e3435609b59ab4e3c"
+      }
+    },
+    {
+      "path": "skills/rtl-bug-repro/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "29fd19072dbf0dabdc708625595e4b9aa5c4b756"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "29fd19072dbf0dabdc708625595e4b9aa5c4b756"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "29fd19072dbf0dabdc708625595e4b9aa5c4b756"
+      }
+    },
+    {
+      "path": "skills/rtl-conformance-test/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0707f1ed6e0fbb931169bd78486d70c1fa870545"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0707f1ed6e0fbb931169bd78486d70c1fa870545"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0707f1ed6e0fbb931169bd78486d70c1fa870545"
+      }
+    },
+    {
+      "path": "skills/rtl-document/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f9aadb54eb2807b5d277dd5a82dae254f1a834e7"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f9aadb54eb2807b5d277dd5a82dae254f1a834e7"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f9aadb54eb2807b5d277dd5a82dae254f1a834e7"
+      }
+    },
+    {
+      "path": "skills/rtl-ip-instantiate/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87d529613194cfaa271b1d4f05414d64448591fc"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b26a7756adbf3f2daab8d48823cdc82c0a4389ac"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87d529613194cfaa271b1d4f05414d64448591fc"
+      }
+    },
+    {
+      "path": "skills/rtl-ipxact-gen/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "057fda2a995e2c1fd6db6b901afacdb981a85b2d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "057fda2a995e2c1fd6db6b901afacdb981a85b2d"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "057fda2a995e2c1fd6db6b901afacdb981a85b2d"
+      }
+    },
+    {
+      "path": "skills/rtl-lint-check/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9f767535ec2718822b6af428cd7defd5885e6c66"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9f767535ec2718822b6af428cd7defd5885e6c66"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9f767535ec2718822b6af428cd7defd5885e6c66"
+      }
+    },
+    {
+      "path": "skills/rtl-model-consistency/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3f701270241bead91170c9120791660d14dcaf29"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3f701270241bead91170c9120791660d14dcaf29"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3f701270241bead91170c9120791660d14dcaf29"
+      }
+    },
+    {
+      "path": "skills/rtl-orchestrate/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ec82badeda9e284dd086f74fa7143eb84ed1ed3c"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7506020549e9ea782b5399beb6e691e53aa3a3a8"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ec82badeda9e284dd086f74fa7143eb84ed1ed3c"
+      }
+    },
+    {
+      "path": "skills/rtl-p3-uarch-design/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1ed3901c288bf85422361f0e913001b73287c99"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1ed3901c288bf85422361f0e913001b73287c99"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1ed3901c288bf85422361f0e913001b73287c99"
+      }
+    },
+    {
+      "path": "skills/rtl-p4-block-parallel/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "80836447832d31e4faa4318ecb4e8b33f446e036"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "80836447832d31e4faa4318ecb4e8b33f446e036"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "80836447832d31e4faa4318ecb4e8b33f446e036"
+      }
+    },
+    {
+      "path": "skills/rtl-p4-implement/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0070b723c7ba29af0033cf7a59ff6e1cd57eba0e"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0070b723c7ba29af0033cf7a59ff6e1cd57eba0e"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0070b723c7ba29af0033cf7a59ff6e1cd57eba0e"
+      }
+    },
+    {
+      "path": "skills/rtl-p4-rapid-impl/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618e1395f1456c83e1cdad7a082c499856777da5"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618e1395f1456c83e1cdad7a082c499856777da5"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "618e1395f1456c83e1cdad7a082c499856777da5"
+      }
+    },
+    {
+      "path": "skills/rtl-p4s-bugfix/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62b097c27b7029c21ee6a2b79960c0dc9d5654b8"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62b097c27b7029c21ee6a2b79960c0dc9d5654b8"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62b097c27b7029c21ee6a2b79960c0dc9d5654b8"
+      }
+    },
+    {
+      "path": "skills/rtl-p4s-refactor/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e522ea8f3e7cb58fb5fd8ca1f51b1b1c3d0e492"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e522ea8f3e7cb58fb5fd8ca1f51b1b1c3d0e492"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e522ea8f3e7cb58fb5fd8ca1f51b1b1c3d0e492"
+      }
+    },
+    {
+      "path": "skills/rtl-p4s-unit-test/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "406e44d0ebe0df5f1a5d383b2eba563f0e2e6df3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "406e44d0ebe0df5f1a5d383b2eba563f0e2e6df3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "406e44d0ebe0df5f1a5d383b2eba563f0e2e6df3"
+      }
+    },
+    {
+      "path": "skills/rtl-p5-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb6514afa330c25b2e5fad3b7da69bae2448c4e3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb6514afa330c25b2e5fad3b7da69bae2448c4e3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb6514afa330c25b2e5fad3b7da69bae2448c4e3"
+      }
+    },
+    {
+      "path": "skills/rtl-p5a-functional-closure/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b21e93bd3073a45707297181e6a6f2780694198"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b21e93bd3073a45707297181e6a6f2780694198"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b21e93bd3073a45707297181e6a6f2780694198"
+      }
+    },
+    {
+      "path": "skills/rtl-p5b-silicon-validation/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "424444384a04baf6242f292cb55039053e702381"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "424444384a04baf6242f292cb55039053e702381"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "424444384a04baf6242f292cb55039053e702381"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-cdc-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ccb274a3ed2a1086cfb0d159c6ea1faaaba5c136"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ccb274a3ed2a1086cfb0d159c6ea1faaaba5c136"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ccb274a3ed2a1086cfb0d159c6ea1faaaba5c136"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-coverage-analyze/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f517204788b43c41029400a05552ba1daeeae17"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f517204788b43c41029400a05552ba1daeeae17"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f517204788b43c41029400a05552ba1daeeae17"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-func-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "38f1bd6bd60b495c6034c5c0ade18accfa419629"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "38f1bd6bd60b495c6034c5c0ade18accfa419629"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "38f1bd6bd60b495c6034c5c0ade18accfa419629"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-integration-test/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "00a5964d07df50ae5d9c7cded69ec2249e21f573"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "00a5964d07df50ae5d9c7cded69ec2249e21f573"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "00a5964d07df50ae5d9c7cded69ec2249e21f573"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-perf-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e367e16d4851089c38c95396d274bfd177476d94"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e367e16d4851089c38c95396d274bfd177476d94"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e367e16d4851089c38c95396d274bfd177476d94"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-protocol-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86e6ff932741dfd6c8a32f7642b15778cfa96a04"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86e6ff932741dfd6c8a32f7642b15778cfa96a04"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86e6ff932741dfd6c8a32f7642b15778cfa96a04"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-sva-check/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "50bdabfae026a7cb308f2761f0d3e2237cceb9af"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "50bdabfae026a7cb308f2761f0d3e2237cceb9af"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "50bdabfae026a7cb308f2761f0d3e2237cceb9af"
+      }
+    },
+    {
+      "path": "skills/rtl-p5s-uvm-verify/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5e27fb921650fe992deb5534e8fbb8c895da9b1"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5e27fb921650fe992deb5534e8fbb8c895da9b1"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5e27fb921650fe992deb5534e8fbb8c895da9b1"
+      }
+    },
+    {
+      "path": "skills/rtl-p6-design-review/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7beb0a7193262612a61db451a86687512f568f5a"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7beb0a7193262612a61db451a86687512f568f5a"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7beb0a7193262612a61db451a86687512f568f5a"
+      }
+    },
+    {
+      "path": "skills/rtl-p7-exploration/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6a21c83d8b24d916ec8987e061dc51e82b069dd"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6a21c83d8b24d916ec8987e061dc51e82b069dd"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6a21c83d8b24d916ec8987e061dc51e82b069dd"
+      }
+    },
+    {
+      "path": "skills/rtl-ppa-optimize-dc/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e758ab762f276dd6df71f7ba7bfd0e051ad4882"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e758ab762f276dd6df71f7ba7bfd0e051ad4882"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e758ab762f276dd6df71f7ba7bfd0e051ad4882"
+      }
+    },
+    {
+      "path": "skills/rtl-review-refactor/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "631d049acdb05efbec62f16cd7ac5687951c8b9d"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "631d049acdb05efbec62f16cd7ac5687951c8b9d"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "631d049acdb05efbec62f16cd7ac5687951c8b9d"
+      }
+    },
+    {
+      "path": "skills/rtl-synth-check/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ed8edc0950446c72fde2e55f845ee5cd20d47bba"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "14650b51efa33ba40bc92ae6a91befe13ecff263"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ed8edc0950446c72fde2e55f845ee5cd20d47bba"
+      }
+    },
+    {
+      "path": "skills/systemc/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "83c8b456d91ba0376b78105f0f53e3f756a48fe3"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "83c8b456d91ba0376b78105f0f53e3f756a48fe3"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "83c8b456d91ba0376b78105f0f53e3f756a48fe3"
+      }
+    },
+    {
+      "path": "skills/systemverilog-assertion/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dffb97c39d67b935c0e20611f5f74edad2b1b9a8"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dffb97c39d67b935c0e20611f5f74edad2b1b9a8"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dffb97c39d67b935c0e20611f5f74edad2b1b9a8"
+      }
+    },
+    {
+      "path": "skills/systemverilog/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "306cfe298c0d7b141682874859299b5d90232708"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "06310c59dfa3a53ee7daf21c5fc384c009b66d34"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "306cfe298c0d7b141682874859299b5d90232708"
+      }
+    },
+    {
+      "path": "skills/uvm/SKILL.md",
+      "upstream": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "71a4b9252cb7b8d3fd65a20fb88789df87b31976"
+      },
+      "release": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "71a4b9252cb7b8d3fd65a20fb88789df87b31976"
+      },
+      "baseline": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "71a4b9252cb7b8d3fd65a20fb88789df87b31976"
+      }
+    }
+  ]
+}
