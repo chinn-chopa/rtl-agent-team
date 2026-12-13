@@ -69,6 +69,7 @@ def regenerated_config(tmp_path_factory: pytest.TempPathFactory):
             "name": "user-project",
             "top_module": "user_top",
             "filelist": "rtl/user_files.f",
+            "rtl_style": "docs/user RTL style.md",
         },
         "tools": {
             "synthesis": {
@@ -141,6 +142,7 @@ def regenerated_config(tmp_path_factory: pytest.TempPathFactory):
         (("review", "codex_cross_review"), True),
         (("project", "top_module"), "user_top"),
         (("project", "filelist"), "rtl/user_files.f"),
+        (("project", "rtl_style"), "docs/user RTL style.md"),
         (("preferences", "simulator"), "iverilog"),
         (("preferences", "synthesis"), "yosys"),
         (("preferences", "lint"), "verible"),

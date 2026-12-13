@@ -291,3 +291,62 @@ class TestProjectStyle:
         (other / "rat_config.json").write_text("{}", encoding="utf-8")
         result = self._run(project, env={"RAT_PROJECT_ROOT": str(other)})
         assert result.returncode == 2, result.stdout + result.stderr
+
+
+    def test_project_style_disables_only_rat_style_heuristics(self, project):
+        _, source = project
+        source.write_text(
+            "module dut;\n"
+            "  wire data_i;\n"
+            "  sub_block fifo_inst (.clk_i(data_i));\n"
+            "  custom_label: if (1) begin\n"
+            "  end\n"
+            "endmodule\n",
+            encoding="utf-8",
+        )
+        result = self._run(project)
+        assert result.returncode == 1, result.stdout + result.stderr
+        for rule in ("NO_REG_WIRE", "PORT_SUFFIX", "INSTANCE_PREFIX", "GENERATE_PREFIX"):
+            assert rule in result.stdout
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}')
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "project style NOT CHECKED" in result.stdout
+        assert "declaration-order scan only" in result.stdout
+        for rule in ("NO_REG_WIRE", "PORT_SUFFIX", "INSTANCE_PREFIX", "GENERATE_PREFIX"):
+            assert rule not in result.stdout
+
+    def test_nested_config_requires_separate_project_scan(self, project):
+        root, _ = project
+        nested = root / "rtl/subproject"
+        nested.mkdir()
+        (nested / "rat_config.json").write_text("{}", encoding="utf-8")
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}', directory=True)
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "nested rat_config.json" in result.stderr
+
+    def test_explicit_root_agrees_with_target_project(self, project):
+        root, _ = project
+        result = self._run(
+            project, '{"project":{"rtl_style":"RTL style.md"}}',
+            env={"RAT_PROJECT_ROOT": str(root)},
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "project style NOT CHECKED" in result.stdout
+
+    def test_empty_style_document_is_not_a_valid_selection(self, project):
+        root, _ = project
+        (root / "RTL style.md").write_text(" \n", encoding="utf-8")
+        result = self._run(project, '{"project":{"rtl_style":"RTL style.md"}}')
+        assert result.returncode == 2, result.stdout + result.stderr
+
+    def test_style_document_cannot_escape_through_symlink(self, project):
+        root, _ = project
+        outside = root.parent / "outside.md"
+        outside.write_text("external rules\n", encoding="utf-8")
+        link = root / "external.md"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlink creation unavailable")
+        result = self._run(project, '{"project":{"rtl_style":"external.md"}}')
+        assert result.returncode == 2, result.stdout + result.stderr

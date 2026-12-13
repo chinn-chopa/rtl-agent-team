@@ -20,7 +20,12 @@ project-owned style to new and modified code; resolve conflicts in approved
 rules with the owner before changing the affected interface or claiming style
 compliance. A missing setting is not permission to override an existing project
 standard: when using the standalone checker, register that standard first or
-report the RAT-only scan as not applicable. When no project rules exist, use the
+report the RAT-only scan as not applicable. For example, add
+`"rtl_style": "docs/rtl-style.md"` inside the existing `project` object.
+Missing, invalid or conflicting selected documents must not be reported as a
+project-style PASS. An explicit selection must be a nonempty readable UTF-8
+file contained in the project; duplicate config keys, invalid paths and
+conflicting roots are configuration errors. When no project rules exist, use the
 RAT defaults below. Do not rename existing interfaces to satisfy RAT defaults.
 Never change reset polarity, timing, protocol or behavior for style. Keep
 configured lint, compilation, simulation and all semantic/functional gates.
