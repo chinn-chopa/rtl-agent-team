@@ -82,9 +82,10 @@ else
 fi
 HOOK_EVENT=$(jsonu_get_root_string "$INPUT" "hook_event_name")
 if [ "$NATIVE_ENTRY" = true ]; then
-  [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ] &&
-    skillu_name "$INPUT" --native-entry >/dev/null ||
+  if [ "$HOOK_EVENT" != "RatExplicitSkillEntry" ] ||
+     ! skillu_name "$INPUT" --native-entry >/dev/null; then
     _native_refuse "invalid explicit entry payload"
+  fi
 else
   [ "$HOOK_EVENT" = "UserPromptExpansion" ] || emit_post_continue
   skillu_name "$INPUT" >/dev/null || emit_post_continue

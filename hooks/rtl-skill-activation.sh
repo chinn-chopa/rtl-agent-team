@@ -173,7 +173,7 @@ fi
 # Create state file atomically (safe under concurrent writes)
 mkdir -p "$STATE_DIR"
 TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%S+00:00)
-ratu_state_write "$SKILL_STATE" << SKILLEOF
+if ! ratu_state_write "$SKILL_STATE" << SKILLEOF
 {
   "skill": "${SHORT_NAME}",
   "active": true,
@@ -190,7 +190,7 @@ ratu_state_write "$SKILL_STATE" << SKILLEOF
   "started_at": "${TIMESTAMP}"
 }
 SKILLEOF
-if [ "$?" -ne 0 ]; then
+then
   printf '%s\n' "[RAT] failed to write completion state" >&2
   exit 2
 fi
