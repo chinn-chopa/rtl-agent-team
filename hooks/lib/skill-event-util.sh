@@ -39,3 +39,47 @@ skillu_name() {
     *) return 1 ;;
   esac
 }
+
+# Read the explicit native owner. An absent field means legacy state; an
+# invalid owner must never turn a native completion loop into a legacy loop.
+# The sed fallback can still service legacy states but cannot authorize a
+# native owner, whose generated state always includes the literal field name.
+skillu_state_owner() {
+  [ ! -L "$1" ] && [ -f "$1" ] || return 1
+  case "$JSONU_PARSER_MODE" in
+    jq)
+      jq -ers 'if length != 1 or (.[0] | type) != "object" then error("invalid state")
+        elif (.[0] | has("owner_session_id") | not) then ""
+        else .[0].owner_session_id |
+          if type == "string" and length == 36 and test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+          then . else error("invalid owner") end
+        end' "$1" 2>/dev/null
+      ;;
+    python)
+      "$JSONU_PY_BIN" -c '
+import json
+import sys
+import uuid
+try:
+    with open(sys.argv[1], encoding="utf-8") as source:
+        state = json.load(source)
+    if not isinstance(state, dict):
+        sys.exit(1)
+    if "owner_session_id" in state:
+        owner = state["owner_session_id"]
+        if not isinstance(owner, str) or str(uuid.UUID(owner)) != owner:
+            sys.exit(1)
+        print(owner)
+except (OSError, ValueError, TypeError, AttributeError):
+    sys.exit(1)
+' "$1" 2>/dev/null
+      ;;
+    *)
+      if grep -q '"owner_session_id"' "$1"; then
+        return 1
+      else
+        [ "$?" -eq 1 ]
+      fi
+      ;;
+  esac
+}

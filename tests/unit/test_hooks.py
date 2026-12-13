@@ -2427,6 +2427,95 @@ class TestSkillCompletionGate:
         assert run_hook(self.HOOK,{'cwd':str(tmp_project),'stop_hook_active':True}).get('decision')=='block'
 
 
+    @pytest.mark.parametrize("parser_env", [{}, {"RTL_FORCE_PYTHON_PARSER": "1"}])
+    @pytest.mark.parametrize("case", [
+        "foreign-pending", "foreign-completed", "foreign-stale",
+        "foreign-background", "child-stop", "child-context", "missing-session",
+        "invalid-owner",
+    ])
+    def test_native_completion_nonowner_preserves_state(self, tmp_project, parser_env, case):
+        owner = "00000000-0000-4000-8000-000000000001"
+        other = "00000000-0000-4000-8000-000000000002"
+        fields = {"session_id": other, "hook_event_name": "Stop"}
+        updates = {"owner_session_id": owner}
+        if case == "foreign-completed":
+            updates["all_complete"] = True
+        elif case == "foreign-stale":
+            updates["started_at"] = "2020-01-01T00:00:00Z"
+        elif case == "foreign-background":
+            fields["background_tasks"] = [{"type": "subagent"}]
+        elif case == "child-stop":
+            fields.update(session_id=owner, hook_event_name="SubagentStop", agent_id=other)
+        elif case == "child-context":
+            fields.update(session_id=owner, agent_id=other)
+        elif case == "missing-session":
+            fields.pop("session_id")
+        elif case == "invalid-owner":
+            updates["owner_session_id"] = None
+            fields["session_id"] = owner
+        path = self._write_skill_state(tmp_project, **updates)
+        os.utime(path, (1000000000, 1000000000))
+        state = path.parent
+        snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                    for p in state.iterdir() if p.is_file()}
+        result = run_hook(
+            self.HOOK, {"cwd": str(tmp_project), **fields},
+            env={**parser_env, "CLAUDE_CODE_SESSION_ID": owner},
+        )
+        if case in {"missing-session", "invalid-owner"}:
+            assert result.get("systemMessage"), result
+        else:
+            assert result == {"continue": True}, result
+        assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()} == snapshot
+        assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+    @pytest.mark.parametrize("completed", [False, True])
+    def test_native_completion_owner_keeps_existing_gate_semantics(self, tmp_project, completed):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(
+            tmp_project, owner_session_id=owner, all_complete=completed,
+        )
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        })
+        if completed:
+            assert result == {"continue": True}
+            assert not path.exists()
+        else:
+            _assert_stop_blocked(result)
+            assert path.is_file()
+            assert json.loads(path.read_text())["owner_session_id"] == owner
+        assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+    def test_native_completion_refuses_unstructured_owner(self, tmp_project):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(tmp_project, owner_session_id=owner, all_complete=True)
+        before = path.read_bytes()
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        }, env={"RTL_FORCE_JSON_FALLBACK": "1"})
+        assert result.get("systemMessage")
+        assert path.read_bytes() == before
+        assert not list(path.parent.glob("stop-budget-*"))
+
+    def test_completion_cannot_take_over_busy_phase_entry(self, tmp_project):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(tmp_project, owner_session_id=owner, all_complete=True)
+        before = path.read_bytes()
+        lock = tmp_project / ".rat/phase-entry.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        os.utime(lock, (1, 1))
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        })
+        assert result.get("systemMessage")
+        assert path.read_bytes() == before
+        assert (lock / "pid").read_text() == str(os.getpid())
+        assert not list(path.parent.glob("stop-budget-*"))
+
+
 class TestSkillActivation:
     """Tests for hooks/rtl-skill-activation.sh."""
 

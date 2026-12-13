@@ -28,6 +28,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$SCRIPT_DIR/lib/compliance-gate-util.sh"
 . "$SCRIPT_DIR/lib/posix-util.sh"
 . "$SCRIPT_DIR/lib/rat-dir-util.sh"
+. "$SCRIPT_DIR/lib/skill-event-util.sh"
 jsonu_detect_parser
 
 CWD=$(jsonu_get_root_string "$INPUT" "cwd")
@@ -39,7 +40,36 @@ CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd in
 STATE_DIR="$RAT_DIR/state"
 SKILL_STATE="$STATE_DIR/skill-active.json"
 
-if teamu_should_skip_gate "$STATE_DIR" "$INPUT"; then
+# Coordinate with explicit phase entry before any shared-state mutation,
+# including the Stop budget, background activity and abandoned-loop cleanup.
+PHASE_ENTRY_LOCK="$RAT_DIR/phase-entry"
+if [ -L "$PHASE_ENTRY_LOCK.lock" ] || ! FLOCK_TIMEOUT=0 acquire_lock "$PHASE_ENTRY_LOCK" strict; then
+  emit_stop_notice "[RAT] Phase entry or completion is busy; active work has not been marked complete. Verify the owner before recovering an interrupted lock."
+fi
+trap 'release_lock "$PHASE_ENTRY_LOCK"' 0
+trap 'exit 2' HUP INT TERM
+
+OWNER_SESSION=""
+if [ -L "$SKILL_STATE" ]; then
+  stopu_refuse_symlink_state
+fi
+if [ -e "$SKILL_STATE" ]; then
+  OWNER_SESSION=$(skillu_state_owner "$SKILL_STATE") ||
+    emit_stop_notice "[RAT] Cannot verify the active completion owner; state retained."
+fi
+if [ -n "$OWNER_SESSION" ]; then
+  # Native completion is controlled only by its explicit owner. Do not use
+  # Claude's environment fallback or a child event carrying the parent's ID.
+  STOP_SESSION=$(jsonu_get_root_string "$INPUT" "session_id")
+  STOP_EVENT=$(jsonu_get_root_string "$INPUT" "hook_event_name")
+  STOP_AGENT=$(jsonu_get_root_string "$INPUT" "agent_id")
+  [ -n "$STOP_SESSION" ] || emit_stop_notice "[RAT] Missing completion session identity; state retained."
+  [ "$STOP_SESSION" = "$OWNER_SESSION" ] || emit_post_continue
+  if [ "$STOP_EVENT" = SubagentStop ] || [ -n "$STOP_AGENT" ]; then
+    emit_post_continue
+  fi
+  [ "$STOP_EVENT" = Stop ] || emit_stop_notice "[RAT] Cannot verify the owner Stop event; state retained."
+elif teamu_should_skip_gate "$STATE_DIR" "$INPUT"; then
   emit_post_continue
 fi
 STOP_CHAIN=$(stopu_chain_active "$INPUT" "$STATE_DIR" skill-completion)
