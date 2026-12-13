@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.13
+# rat-version: 1.0.14
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
 
 import argparse
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import functools
 import json
 import math
@@ -90,7 +90,8 @@ def _execution_result(argv, root, log, status, termination, started, *, console_
 
 
 def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float = 0,
-            cwd: Path | None = None, env: dict | None = None) -> int:
+            cwd: Path | None = None, env: dict | None = None,
+            experiment_state: Path | None = None) -> int:
     if os.name == "nt":
         from rat_windows_process import execute_windows
 
@@ -102,7 +103,15 @@ def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float
         if receipt.is_symlink():
             raise ValueError(f"refusing symlink execution result: {receipt}")
         receipt.unlink(missing_ok=True)
+        if experiment_state is not None:
+            if read_windows_experiment_state(experiment_state) != "active":
+                raise ValueError("experiment process-tree state is uncertain")
+            write_windows_experiment_state(experiment_state, "executing")
         status, termination, console_complete = execute_windows(argv, log, timeout, stall, cwd, env)
+        # A normal return from execute_windows proves the Job Object is empty.
+        # An exception leaves "executing" intact even if the caller catches it.
+        if experiment_state is not None:
+            write_windows_experiment_state(experiment_state, "active")
         return _execution_result(argv, root, log, status, termination, started,
                                  console_complete=console_complete)
     if timeout <= 0 or stall < 0:
@@ -628,12 +637,60 @@ def windows_plain_directory(root: Path, path: Path) -> None:
         raise ValueError(f"experiment directory cannot use an alias: {path}")
 
 
-def windows_experiment_output(root: Path, value: str, cleanup: ExitStack) -> Path:
-    """Own a native experiment until the enclosing runner has published evidence."""
-    name = os.environ["RAT_EXPERIMENT_ID"]
+def windows_experiment_lock(root: Path, name: str) -> Path:
     if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name)
             or os.path.isreserved(name)):
         raise ValueError(f"invalid Windows experiment ID: {name}")
+    locks = root / "experiment" / ".rat-locks"
+    windows_plain_directory(root, locks)
+    return locks / (name.casefold() + ".lock")
+
+
+def read_windows_experiment_state(path: Path) -> str | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError(f"invalid Windows experiment state file: {path}")
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(receipt, dict) or receipt.get("state") not in ("active", "executing", "drained")
+            or type(receipt.get("pid")) is not int or receipt["pid"] <= 0
+            or not isinstance(receipt.get("identity"), str) or not receipt["identity"]
+            or not isinstance(receipt.get("host"), str) or not receipt["host"]):
+        raise ValueError(f"invalid Windows experiment state: {path}")
+    return receipt["state"]
+
+
+def write_windows_experiment_state(path: Path, state: str) -> None:
+    identity = process_identity(os.getpid())
+    if not identity:
+        raise ValueError("cannot identify the native experiment owner")
+    atomic_json(path, {"state": state, "pid": os.getpid(),
+                       "identity": identity, "host": socket.gethostname()})
+
+
+@contextmanager
+def windows_experiment_state(path: Path, directory: Path):
+    # The caller holds the persistent per-ID lock throughout this context.
+    previous = read_windows_experiment_state(path)
+    if previous != "drained" and (previous is not None or directory.exists()):
+        raise ValueError(f"experiment state is uncertain; preserve the namespace: {directory.name}")
+    write_windows_experiment_state(path, "active")
+    yield
+    # Do not publish a drain receipt if an exception escaped the adapter,
+    # or if execute_windows raised and the adapter handled the exception.
+    if read_windows_experiment_state(path) == "active":
+        write_windows_experiment_state(path, "drained")
+
+
+def windows_experiment_output(root: Path, value: str, cleanup: ExitStack) -> tuple[Path, Path | None]:
+    """Own a native experiment until the enclosing runner has published evidence."""
+    name = os.environ.get("RAT_EXPERIMENT_ID")
+    if not name:
+        return windows_unowned_output(root, value), None
+    lock = windows_experiment_lock(root, name)
     directory = root / "experiment" / name
     requested = Path(value)
     if not value or ".." in requested.parts or (requested.anchor and not requested.is_absolute()):
@@ -652,19 +709,21 @@ def windows_experiment_output(root: Path, value: str, cleanup: ExitStack) -> Pat
     windows_plain_directory(root, output)
     # Persistent locks are outside the deletable namespace. Case variants
     # must contend for the same lock on case-insensitive Windows volumes.
-    locks = directory.parent / ".rat-locks"
-    windows_plain_directory(root, locks)
-    install_generated_ignore(locks, "*\n")
-    windows_plain_directory(root, locks)
+    install_generated_ignore(lock.parent, "*\n")
+    windows_plain_directory(root, lock.parent)
+    state = lock.with_suffix(".state.json")
+    if os.path.lexists(state) and not os.path.lexists(lock):
+        raise ValueError(f"persistent experiment lock is missing: {name}")
     try:
-        cleanup.enter_context(locked_file(locks / (name.casefold() + ".lock"), blocking=False))
+        cleanup.enter_context(locked_file(lock, blocking=False))
     except BlockingIOError as exc:
         raise ValueError(f"experiment already running: {name}") from exc
     windows_plain_directory(root, output)
     if pre_init_state_root(root) is None:
         windows_plain_directory(root, runtime_state_root(root))
+    cleanup.enter_context(windows_experiment_state(state, directory))
     experiment_directory(root)
-    return output
+    return output, state
 
 
 def remote_shell_command(script: str) -> str:
@@ -1181,14 +1240,47 @@ def locked_experiments(root: Path) -> list[str]:
     return locked
 
 
+def clean_windows_experiments(args, root: Path, config: dict, names: list[str]) -> int:
+    if not args.local or backend(config) not in ("auto", "local"):
+        raise ValueError("native Windows cleanup requires a local backend and --local")
+    parent = root / "experiment"
+    windows_plain_directory(root, parent)
+    if not parent.is_dir():
+        return 0
+    targets = names or sorted(path.name for path in parent.iterdir()
+                              if path.name.casefold() != ".rat-locks" and (path.is_dir() or path.is_symlink()))
+    incomplete = False
+    for name in dict.fromkeys(targets):
+        try:
+            lock = windows_experiment_lock(root, name)
+            directory = parent / name
+            windows_plain_directory(root, directory)
+            if not directory.exists():
+                continue
+            if not os.path.lexists(lock):
+                raise ValueError("no native ownership receipt")
+            with locked_file(lock, blocking=False):
+                windows_plain_directory(root, directory)
+                if read_windows_experiment_state(lock.with_suffix(".state.json")) != "drained":
+                    raise ValueError("process-tree drain not confirmed")
+                if directory.exists():
+                    shutil.rmtree(directory)
+            print(f"removed local experiment: {name}", file=sys.stderr)
+        except (OSError, ValueError) as exc:
+            incomplete = True
+            print(f"kept local experiment {name}: {exc}", file=sys.stderr)
+    return 3 if incomplete else 0
+
+
 def clean(args, root: Path, config: dict) -> int:
     """Remove experiment folders on the execution host, and locally with --local, when the user asks."""
-    require_posix_execution()
     names = args.experiment or []
     if not names and not args.all:
         raise ValueError("name experiments with --experiment or pass --all")
     if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name) for name in names):
         raise ValueError("invalid experiment ID")
+    if os.name == "nt":
+        return clean_windows_experiments(args, root, config, names)
     settings = config.get("execution", {})
     busy, removed = set(), []
     if backend(config) in ("ssh", "lsf"):
@@ -1230,6 +1322,12 @@ def clean(args, root: Path, config: dict) -> int:
         parent = root / "experiment"
         local = names or sorted(path.name for path in parent.glob("*") if path.is_dir() and not path.is_symlink())
         for name in local:
+            if name.casefold() == ".rat-locks":
+                continue
+            native_lock = parent / ".rat-locks" / (name.casefold() + ".lock")
+            if os.path.lexists(native_lock) or os.path.lexists(native_lock.with_suffix(".state.json")):
+                print(f"kept native Windows experiment: {name}", file=sys.stderr)
+                continue
             directory = parent / name
             if name in busy or not directory.is_dir() or directory.is_symlink():
                 continue
@@ -1557,10 +1655,7 @@ def simulate_iverilog_windows(args, root: Path, config: dict, cleanup: ExitStack
         return paths, windows_iverilog_flags(details)
 
     _, input_flags = current_inputs()
-    if os.environ.get("RAT_EXPERIMENT_ID"):
-        parent = windows_experiment_output(root, args.outdir, cleanup)
-    else:
-        parent = windows_unowned_output(root, args.outdir)
+    parent, experiment_state = windows_experiment_output(root, args.outdir, cleanup)
     if not parent.is_relative_to(root) or parent == root:
         raise ValueError("native Windows simulation output must be a subdirectory of the project")
     # Unique directories prevent a previous build artifact or log from being
@@ -1593,14 +1688,16 @@ def simulate_iverilog_windows(args, root: Path, config: dict, cleanup: ExitStack
     print(f"=== run_sim.sh: iverilog | top={args.top} | outdir={outdir} ===", flush=True)
     try:
         print("--- Compile ---", flush=True)
-        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env)
+        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env,
+                         experiment_state=experiment_state)
         if status == 0:
             if not artifact.is_file() or artifact.stat().st_size == 0:
                 raise ValueError("compiler did not create a nonempty artifact")
             print("--- Compile OK ---", flush=True)
             if not args.compile_only:
                 print("--- Run ---", flush=True)
-                status = execute(run_argv, root, run_log, timeout, stall, cwd=outdir, env=env)
+                status = execute(run_argv, root, run_log, timeout, stall, cwd=outdir, env=env,
+                                 experiment_state=experiment_state)
     except (OSError, ValueError, KeyboardInterrupt) as exc:
         status = 130 if isinstance(exc, KeyboardInterrupt) else 2
         reasons.append(f"native Icarus execution failed: {exc or type(exc).__name__}")
@@ -1676,10 +1773,7 @@ def lint_slang_windows(args, root: Path, config: dict, cleanup: ExitStack) -> in
     stall = float(settings.get("stall_seconds", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(stall) or stall < 0:
         raise ValueError("native slang time limits must be finite and valid")
-    if os.environ.get("RAT_EXPERIMENT_ID"):
-        outdir = windows_experiment_output(root, args.outdir, cleanup)
-    else:
-        outdir = windows_unowned_output(root, args.outdir)
+    outdir, experiment_state = windows_experiment_output(root, args.outdir, cleanup)
     if not outdir.is_relative_to(root) or outdir == root:
         raise ValueError("native Windows lint output must be a subdirectory of the project")
     # Keep the existing flat report layout but make every report unique.
@@ -1688,7 +1782,8 @@ def lint_slang_windows(args, root: Path, config: dict, cleanup: ExitStack) -> in
     print("=== slang Lint ===", flush=True)
     print("Mode: RTL strict (-Weverything)" if strict else "Mode: TB (--allow-dup-initial-drivers)", flush=True)
     print(f"CMD: {subprocess.list2cmdline(argv)}", flush=True)
-    status = execute(argv, root, report, timeout, stall, cwd=outdir, env=env)
+    status = execute(argv, root, report, timeout, stall, cwd=outdir, env=env,
+                     experiment_state=experiment_state)
     # The complete native log, not best-effort mirrored stdout, is the report.
     lines = report.read_text(errors="replace").splitlines()
     print("\n=== Lint Summary ===")
@@ -1753,20 +1848,19 @@ def regress_cocotb_windows(args, root: Path, config: dict, cleanup: ExitStack) -
         binaries.append(resolve_executable(tool, root, env))
     compiler, runtime = binaries
 
-    def project_path(value, *, output=False):
+    def project_path(value):
         requested = Path(value)
         if requested.anchor and not requested.is_absolute():
             raise ValueError("ambiguous Windows regression path")
-        if output:
-            path = (windows_experiment_output(root, value, cleanup) if os.environ.get("RAT_EXPERIMENT_ID")
-                    else windows_unowned_output(root, requested))
-        else:
-            path = (root / requested).resolve()
+        path = (root / requested).resolve()
         if path == root or not path.is_relative_to(root):
             raise ValueError("native regression paths must be within the project")
         return path
 
-    tb, parent = project_path(args.tb_dir), project_path(args.outdir, output=True)
+    tb = project_path(args.tb_dir)
+    parent, experiment_state = windows_experiment_output(root, args.outdir, cleanup)
+    if parent == root or not parent.is_relative_to(root):
+        raise ValueError("native regression paths must be within the project")
     filelist = project_path(args.filelist)
     if not tb.is_dir() or parent == tb or tb.is_relative_to(parent):
         raise ValueError("native regression requires a testbench directory separate from its results")
@@ -1836,7 +1930,8 @@ def regress_cocotb_windows(args, root: Path, config: dict, cleanup: ExitStack) -
     status = 2
     print(f"=== Native cocotb regression: {args.top}; seeds={args.seeds} ===", flush=True)
     try:
-        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env)
+        status = execute(compile_argv, root, compile_log, timeout, stall, cwd=outdir, env=env,
+                         experiment_state=experiment_state)
         if status == 0:
             if not artifact.is_file() or not artifact.stat().st_size:
                 raise ValueError("Icarus did not create a nonempty build artifact")
@@ -1853,7 +1948,8 @@ def regress_cocotb_windows(args, root: Path, config: dict, cleanup: ExitStack) -
                 attempted.append(seed)
                 seed_logs.append(log)
                 seed_commands[seed] = argv
-                rc = execute(argv, root, log, timeout, stall, cwd=seed_dir, env=seed_env)
+                rc = execute(argv, root, log, timeout, stall, cwd=seed_dir, env=seed_env,
+                             experiment_state=experiment_state)
                 try:
                     if xml.resolve() != xml:
                         raise ValueError("cocotb XML path changed during execution")

@@ -336,8 +336,32 @@ directories. Managed native output paths (including raw run logs, verify-run
 summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
 without ownership, including through an existing directory junction. This
 guards the runner's declared writes, not arbitrary trusted tool or project
-code or concurrent external filesystem changes. Windows cleanup/recovery remains a separate qualification slice; do not manually delete active namespaces. Native replay is represented
-by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
+code or concurrent external filesystem changes.
+
+Native ownership persists an atomic state receipt next to the lock, recording
+the owner PID, process identity and host. Before starting any tool it records
+"executing"; only a normal return from the Job Object runner (confirmed empty
+process tree) restores "active". After the adapter finishes its evidence or
+report lifecycle normally, it publishes "drained". Nonzero tool exit with
+confirmed process-tree termination is safe for cleanup; interrupted ownership
+or uncertain termination is not. Releasing the lock or observing a dead PID
+alone does not establish a drain receipt.
+
+For a local Windows workspace, clean --local --experiment <id> or
+clean --local --all takes the same persistent per-ID lock and deletes only a
+plain directory with a valid drained receipt. Busy, unknown and uncertain
+namespaces are preserved, reported and return status 3 (other drained IDs
+can still be cleaned). The lock and state receipt survive cleanup and are never
+replaced as part of deleting an experiment. A drained ID can be reused.
+Existing namespaces without a native receipt and aborted owners cannot be
+reused automatically; choose a fresh ID. Recovery of uncertain namespaces
+requires a separately qualified positive proof of process-tree termination;
+there is no force-delete or age-based override. POSIX local cleanup preserves
+.rat-locks and its associated native IDs; simultaneous mixed-host writers
+are not supported.
+
+Native replay is represented by the actual recorded argv/cwd and inputs,
+not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows
 CI job installs the native Icarus package from MSYS2 UCRT64 and executes
 synthetic HDL positive, mutation, compile-only, invalid-HDL and installed
