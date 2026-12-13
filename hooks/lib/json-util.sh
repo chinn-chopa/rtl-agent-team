@@ -414,6 +414,8 @@ jsonu_session_id() {
 # JSON-text success result. Legacy Agent/flat fixtures retain their old route.
 # Outputs SPAWN_MODE, SPAWN_ROLE (short name), SPAWN_MESSAGE, SPAWN_CALL_ID
 # and SPAWN_AGENT_ID; returns nonzero for unrelated or invalid events.
+# These output variables are consumed by the two hooks that source this file.
+# shellcheck disable=SC2034
 jsonu_spawn_event() {
   SPAWN_MODE=""
   SPAWN_ROLE=""
