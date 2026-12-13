@@ -119,3 +119,34 @@ def test_valid_catalog_without_matching_model_inherits(monkeypatch, capsys, mode
     monkeypatch.setattr(sys, "argv", ["resolver", "--host", "codex", "--tier", "design"])
     resolver.main()
     assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("row", [
+    None, {"priority": 1}, {"slug": "", "priority": 1},
+    {"slug": "fixture-sol"}, {"slug": "fixture-sol", "priority": "1"},
+    {"slug": "fixture-sol", "priority": True},
+    {"slug": "fixture-sol", "priority": 1, "supported_in_api": "false"},
+    {"slug": "fixture-sol", "priority": 1, "visibility": None},
+    {"slug": "fixture-sol", "priority": 1, "visibility": "unknown"},
+])
+@pytest.mark.parametrize("options", [[], ["--model", "sol"]])
+def test_invalid_codex_catalog_row(monkeypatch, capsys, row, options):
+    catalog = {"models": [{"slug": "valid-sol", "priority": 2}, row]}
+    monkeypatch.setattr(resolver, "catalog_output", lambda host: json.dumps(catalog))
+    monkeypatch.setattr(sys, "argv", ["resolver", "--host", "codex", "--tier", "design", *options])
+    with pytest.raises(SystemExit) as exc:
+        resolver.main()
+    assert exc.value.code != 0
+    result = capsys.readouterr()
+    assert not result.out
+    assert "Invalid Codex model catalog" in result.err
+
+
+@pytest.mark.parametrize("models,expected", [
+    ([], ""), ([{"slug": "fixture-astra", "priority": 0}], ""),
+    ([{"slug": "fixture-sol", "priority": 1}], "fixture-sol"),
+    ([{"slug": "fixture-sol", "priority": 1, "supported_in_api": False}], ""),
+    ([{"slug": "fixture-sol", "priority": 1, "visibility": "hide"}], ""),
+])
+def test_valid_rows(models, expected):
+    assert resolver.codex_model(json.dumps({"models": models}), "sol") == expected
