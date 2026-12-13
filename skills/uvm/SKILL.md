@@ -28,6 +28,8 @@ TLM ports, config_db, sequences, objections) are assumed known and are not resta
 
 ## 1. Naming Conventions
 
+Follow approved project style (see `systemverilog` and selected `project.rtl_style`); the following naming and prefix examples are RAT defaults only.
+
 Class name = file name (one class per file). Protocol-level components use `{proto}_`, DUT-level
 components use `{module}_`:
 
@@ -49,9 +51,7 @@ components use `{module}_`:
 
 ## 3. RTL Port-Name Matching
 
-TB interfaces/signals connect to DUT ports using the RTL names verbatim: `i_`/`o_`/`io_` prefixes,
-`clk`/`{domain}_clk`, `rst_n`/`{domain}_rst_n` (e.g., `@(posedge vif.sys_clk)`). Never invent
-TB-side port aliases.
+TB interfaces/signals connect to DUT ports using actual RTL names verbatim. Use the specified clock and reset semantics; `@(posedge vif.sys_clk)` is a RAT-default example, not a required identifier. Never invent TB-side port aliases.
 
 ## 4. Anti-Patterns
 
@@ -88,7 +88,7 @@ Smoke test structure: `examples/uvm-smoke-test-example.sv`.
 - [ ] `uvm_fatal` on config_db get failure
 - [ ] TLM analysis port connects monitor→scoreboard
 - [ ] Virtual interface passed via config_db
-- [ ] Naming convention: `{proto}_agent`, `{proto}_driver`, `m_` prefix instances
+- [ ] Naming follows approved project conventions (RAT defaults only if absent)
 - [ ] Coverage collector subscribes to analysis port
-- [ ] Port names match RTL (sys_clk, sys_rst_n, i_/o_)
+- [ ] Port names match actual RTL and clock/reset semantics
 </Final_Checklist>

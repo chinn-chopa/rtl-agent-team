@@ -76,7 +76,7 @@ Task(subagent_type="rtl-agent-team:sva-extractor",
 Write formal/{module}_props.sv and formal/{module}_formal_harness.sv once.
 Cover safety (no overflow, no deadlock), protocol handshakes, reset and boundary behavior,
 cover for reachability, and bounded liveness (##[1:N]). Assume inputs, assert outputs.
-Use sys_clk/sys_rst_n and i_/o_ prefixes. Guard $past() with a past_valid register.
+Use actual declared DUT signal names and specified clock/reset behavior. Guard $past() with a past_valid register.
 The OSS harness instantiates the DUT and uses immediate assert/assume/cover.
 Name requirements you could not express. Do not request another extraction pass.
 Save the note to .rat/scratch/phase-5/sva-iteration-{module}.md.")

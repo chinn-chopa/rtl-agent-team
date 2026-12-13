@@ -122,7 +122,7 @@ Do NOT wait for all TBs — pipeline per module:
 # Module A: TB → Sim (immediate)
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Write cocotb test sim/{module}/test_{module}.py.
-Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming per conventions.
+Use actual DUT handles and specified clock/reset behavior.
 Drive RTL, compare output with ref model binary on 100 random vectors.
 If Tier 2 baseline is available for this module, build incrementally:
 - Read sim/{module}/{module}_unit_results.json for already-covered features
@@ -261,7 +261,7 @@ Save MODULE-LEVEL traceability to reviews/phase-5-verify/requirement-traceabilit
   ## Verdict
 The master p5-verify-orchestrator will merge per-module fragments into the final unified traceability matrix.
 For any REQ (or ac_id when structured AC exists) with NO TEST COVERAGE, write additional cocotb tests.
-Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming.")
+Use actual DUT handles and specified clock/reset behavior.")
 ```
 
 Re-run regression for newly added tests. Produce final verdict.

@@ -75,14 +75,8 @@ Task(subagent_type="rtl-agent-team:sva-extractor",
      prompt="Read all rtl/*/*.sv files. For each module:
 1. Identify bus interface type: AXI4, AXI4-Lite, AXI3, AHB-Lite, APB3, or none.
 2. List all interface signals found.
-3. Verify signals use i_/o_ prefix convention per CLAUDE.md:
-   AXI slave: i_awvalid, o_awready, i_awaddr, i_wvalid, o_wready, i_wdata, i_wstrb, i_wlast,
-              o_bvalid, i_bready, o_bresp, i_arvalid, o_arready, i_araddr,
-              o_rvalid, i_rready, o_rdata, o_rresp, o_rlast
-   AHB slave: i_hsel, i_haddr, i_htrans, i_hwrite, i_hsize, i_hburst, i_hwdata, o_hrdata, o_hready, o_hresp
-   APB slave: i_psel, i_penable, i_pwrite, i_paddr, i_pwdata, o_prdata, o_pready, o_pslverr
-   Clock/reset: {domain}_clk / {domain}_rst_n (NOT ACLK, ARESETn, clk_i, rst_ni)
-4. Flag any non-conformant signal names as CONVENTION violations.
+3. Map each protocol signal to its actual declared RTL identifier, direction, width and domain clock/reset. Verify against approved project rules (RAT defaults only if absent).
+4. Report actual style deviations separately from protocol defects; do not rename the interface.
 5. List any existing SVA assertions already in the RTL.
 Output a structured interface inventory per module.")
 ```
