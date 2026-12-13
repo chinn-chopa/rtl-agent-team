@@ -138,7 +138,7 @@ def test_unrelated_or_failed_events_cannot_activate_skill(tmp_project, expansion
         assert {p.name: p.read_bytes() for p in state.iterdir()} == before, hook
 
 
-def native_entry(project, skill):
+def native_entry(project, skill, session="00000000-0000-4000-8000-000000000001"):
     """Explicit command from a running skill; not a fabricated host hook."""
     marker = project / ".claude/rules/rtl-coding-conventions.md"
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +148,7 @@ def native_entry(project, skill):
         "HOME": str(project / "home"),
         "CLAUDE_PLUGIN_ROOT": str(REPO_ROOT),
         "RAT_PROJECT_ROOT": str(project),
-        "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000001",
+        "CODEX_THREAD_ID": session,
     }
     return subprocess.run(
         ["sh", str(HOOKS_DIR / "rtl-skill-expansion.sh"), "--native-entry", skill],
@@ -197,3 +197,56 @@ def test_internal_explicit_entry_event_requires_command_route(tmp_project, expan
     for hook in ("rtl-skill-expansion.sh", "rtl-phase-state-bootstrap.sh", "rtl-skill-activation.sh"):
         assert run_hook(HOOKS_DIR / hook, payload, env=expansion_env) == {"continue": True}
         assert {p.name: p.read_bytes() for p in state.iterdir()} == before
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_native_entry_preserves_active_owner_progress(tmp_project, foreign):
+    """A repeated command must not restart the owner's active phase."""
+    skill = "rtl-agent-team:rtl-p4-rapid-impl"
+    owner = "00000000-0000-4000-8000-000000000001"
+    other = "00000000-0000-4000-8000-000000000002"
+    first = native_entry(tmp_project, skill, session=owner)
+    assert first.returncode == 0, first.stdout + first.stderr
+    state = tmp_project / ".rat/state"
+    active = state / "skill-active.json"
+    progress = json.loads(active.read_text())
+    progress["pending"] = "fixture remaining criterion"
+    progress["iteration"] = 3
+    active.write_text(json.dumps(progress))
+    (state / "compliance-report.json").write_text('{"verdict":"PASS","phase":"rtl-p4-rapid-impl"}')
+    snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()}
+    repeat = native_entry(tmp_project, skill, session=other if foreign else owner)
+    assert (repeat.returncode != 0) == foreign, repeat.stdout + repeat.stderr
+    assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in state.iterdir() if p.is_file()} == snapshot
+    assert not list(state.glob("*.lock"))
+
+
+def test_native_entry_does_not_adopt_unowned_legacy_loop(tmp_project):
+    state = tmp_project / ".rat/state"
+    (state / "skill-active.json").write_text(json.dumps({
+        "skill": "rtl-p4-rapid-impl", "active": True, "all_complete": False,
+        "pending": "existing legacy work", "iteration": 3,
+    }))
+    before = {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()}
+    result = native_entry(tmp_project, "rtl-agent-team:rtl-p4-rapid-impl")
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == before
+    assert not list(state.glob("*.lock"))
+
+
+def test_native_entry_concurrent_threads_have_one_owner(tmp_project):
+    from concurrent.futures import ThreadPoolExecutor
+
+    skill = "rtl-agent-team:rtl-p4-rapid-impl"
+    sessions = ["00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda sid: native_entry(tmp_project, skill, session=sid), sessions))
+    winners = [sid for sid, result in zip(sessions, results) if result.returncode == 0]
+    assert len(winners) == 1, [(r.returncode, r.stdout, r.stderr) for r in results]
+    state = tmp_project / ".rat/state"
+    active = json.loads((state / "skill-active.json").read_text())
+    assert active["owner_session_id"] == winners[0]
+    assert not list(state.glob("*.lock"))
