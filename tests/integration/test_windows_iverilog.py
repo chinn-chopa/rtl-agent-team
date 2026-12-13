@@ -720,3 +720,65 @@ def test_native_codex_spawn_does_not_invent_rat_attribution_or_success(project):
     })
     assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
     assert trace.read_bytes() == original
+
+
+@pytest.mark.parametrize("with_nickname", [False, True])
+def test_native_codex_v2_spawn_uses_task_identity(project, with_nickname):
+    """Default-namespace Codex 0.175.0 V2 event fixture, not live delegation."""
+    root, _, _, _ = project
+    sid = "native-spawn-fixture"
+    native_hook(project, "rtl-audit-init.sh", {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+        "source": "startup", "transcript_path": None, "permission_mode": "default",
+    })
+    trace = root / ".rat/audit" / sid / "trace.jsonl"
+    call = native_spawn_payload(root, "spawn-v2-001", "rtl-agent-team:p4-implement-orchestrator")
+    call["tool_input"].pop("fork_context")
+    call["tool_input"].update(task_name="rtl_impl", fork_turns="none")
+    native_hook(project, "rtl-spawn-context.sh", {**call, "hook_event_name": "PreToolUse"})
+    manifest = root / ".rat/state/spawn-context.json"
+    assert manifest.is_file(), "native V2 role must initialize context"
+    assert json.loads(manifest.read_text())["pipeline"]["current_phase"] == 4
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert [entry["event"] for entry in events] == ["session_start", "spawn_start"]
+    before = trace.read_bytes()
+
+    def complete(response, **overrides):
+        return native_hook(project, "rtl-audit-spawn-complete.sh", {
+            **call, "hook_event_name": "PostToolUse", **overrides,
+            "tool_response": json.dumps(response),
+        })
+
+    # Wrong returned task, mismatched V1 result, and orphan receipt must not
+    # consume the pending start or manufacture success.
+    for invalid in (
+        {"task_name": "/root/unrelated"},
+        {"task_name": "rtl_impl"},
+        {"agent_id": "00000000-0000-4000-8000-000000000001"},
+    ):
+        result = complete(invalid)
+        assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+        assert trace.read_bytes() == before
+    response = {"task_name": "/root/rtl_impl"}
+    if with_nickname:
+        response["nickname"] = "fixture"
+    orphan = complete(response, tool_use_id="v2-orphan")
+    assert "SPAWN OK" not in orphan.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert trace.read_bytes() == before
+
+    result = complete(response)
+    assert result.get("hookSpecificOutput", {}).get("additionalContext") == (
+        "[SPAWN OK] p4-implement-orchestrator"
+    )
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert [entry["event"] for entry in events] == ["session_start", "spawn_start", "spawn_complete"]
+    assert [entry["seq"] for entry in events] == [1, 2, 3]
+    assert events[-1]["agent"] == "p4-implement-orchestrator"
+    assert events[-1]["tool_use_id"] == call["tool_use_id"]
+    assert events[-1]["task_name"] == "/root/rtl_impl"
+    assert events[-1]["status"] == "success"
+    assert "agent_id" not in events[-1]
+    completed = trace.read_bytes()
+    replay = complete(response)
+    assert "SPAWN OK" not in replay.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert trace.read_bytes() == completed
