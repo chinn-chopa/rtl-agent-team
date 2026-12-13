@@ -18,19 +18,12 @@ RAT_DIR=$(rat_project_dir "$CWD")
 [ -z "$RAT_DIR" ] && { emit_continue; }
 CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd into a subdirectory
 
-# Extract subagent_type from tool input.
-AGENT_TYPE=$(jsonu_get_input_string "$INPUT" "subagent_type")
-[ -z "$AGENT_TYPE" ] && emit_post_continue
-
-# Only handle rtl-agent-team agents.
-case "$AGENT_TYPE" in
-  rtl-agent-team:*)
-    SHORT_NAME="${AGENT_TYPE#rtl-agent-team:}"
-    ;;
-  *)
-    emit_post_continue
-    ;;
-esac
+# Select the actual host's schema; do not infer RAT identity from a generic worker.
+jsonu_spawn_event "$INPUT" PreToolUse || emit_post_continue
+SHORT_NAME="$SPAWN_ROLE"
+if [ "$SPAWN_MODE" = native-spawn ] && [ ! -f "$SCRIPT_DIR/../agents/$SHORT_NAME.md" ]; then
+  emit_post_continue
+fi
 
 # Map agent name to corresponding skill name for phase resolution.
 # Agent names like "p4-implement-orchestrator" → skill "rtl-p4-implement"
@@ -88,11 +81,15 @@ if [ -f "$_AUDIT_LIB" ]; then
     [ -z "$_AUDIT_PHASE" ] && _AUDIT_PHASE="null"
     _AUDIT_SAFE_AGENT=$(jsonu_escape "$SHORT_NAME")
     _AUDIT_SAFE_SKILL=$(jsonu_escape "$SKILL_NAME")
+    _AUDIT_FIELDS=""
+    if [ "$SPAWN_MODE" = native-spawn ]; then
+      _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\""
+    fi
     _AUDIT_SEQ=$(audit_trace_append "$CWD" \
-      "{\"event\":\"spawn_start\",\"agent\":\"${_AUDIT_SAFE_AGENT}\",\"phase\":${_AUDIT_PHASE},\"detail\":\"Spawning ${_AUDIT_SAFE_AGENT} via ${_AUDIT_SAFE_SKILL}\",\"status\":\"started\"}")
+      "{\"event\":\"spawn_start\",\"agent\":\"${_AUDIT_SAFE_AGENT}\",\"phase\":${_AUDIT_PHASE},\"detail\":\"Spawning ${_AUDIT_SAFE_AGENT} via ${_AUDIT_SAFE_SKILL}\",\"status\":\"started\"${_AUDIT_FIELDS}}" "$SPAWN_MODE") || emit_post_continue
 
-    # Attempt to capture prompt from stdin (may not be available)
-    _AUDIT_PROMPT=$(jsonu_get_input_string "$INPUT" "prompt")
+    # Capture the actual host-specific spawn prompt/message.
+    _AUDIT_PROMPT="$SPAWN_MESSAGE"
     if [ -n "$_AUDIT_PROMPT" ]; then
       audit_save_prompt "$CWD" "$_AUDIT_SEQ" "$SHORT_NAME" "$_AUDIT_PROMPT"
     fi

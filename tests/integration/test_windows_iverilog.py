@@ -675,6 +675,17 @@ def test_native_codex_spawn_context_and_success_audit(project):
     assert events[-1]["agent"] == start["agent"]
     assert events[-1]["status"] == "success"
     assert events[-1]["tool_use_id"] == start["tool_use_id"]
+    assert events[-1]["agent_id"] == "00000000-0000-4000-8000-000000000001"
+    before = trace.read_bytes()
+    # A replay or a successful-looking result without the corresponding start
+    # must not create another success receipt.
+    for call_id in (call["tool_use_id"], "orphan-success"):
+        replay = native_hook(project, "rtl-audit-spawn-complete.sh", {
+            **call, "tool_use_id": call_id, "hook_event_name": "PostToolUse",
+            "tool_response": json.dumps({"agent_id": "00000000-0000-4000-8000-000000000001"}),
+        })
+        assert "SPAWN OK" not in replay.get("hookSpecificOutput", {}).get("additionalContext", "")
+        assert trace.read_bytes() == before
 
 
 def test_native_codex_spawn_does_not_invent_rat_attribution_or_success(project):
@@ -687,7 +698,8 @@ def test_native_codex_spawn_does_not_invent_rat_attribution_or_success(project):
     trace = root / ".rat/audit" / sid / "trace.jsonl"
     original = trace.read_bytes()
     manifest = root / ".rat/state/spawn-context.json"
-    for role in ("default", "other-plugin:p4-implement-orchestrator", "p4-implement-orchestrator"):
+    for role in ("default", "other-plugin:p4-implement-orchestrator", "p4-implement-orchestrator",
+                 "rtl-agent-team:nonexistent-fixture-role"):
         call = native_spawn_payload(root, "unrelated-" + role.replace(":", "-"), role)
         # Native tool events must not use a Claude-only field to spoof attribution.
         call["tool_input"]["subagent_type"] = "rtl-agent-team:p4-implement-orchestrator"

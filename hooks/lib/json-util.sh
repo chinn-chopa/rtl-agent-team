@@ -406,3 +406,74 @@ jsonu_session_id() {
   [ "${#_JSI}" -le 128 ] || _JSI=""
   printf '%s' "$_JSI"
 }
+
+
+# Decode an Agent or Codex V1 spawn_agent hook without mixing their schemas.
+# Native events require explicit tool identity, session/call correlation and a
+# namespaced role inside tool_input. A native completion must carry the actual
+# JSON-text success result. Legacy Agent/flat fixtures retain their old route.
+# Outputs SPAWN_MODE, SPAWN_ROLE (short name), SPAWN_MESSAGE, SPAWN_CALL_ID
+# and SPAWN_AGENT_ID; returns nonzero for unrelated or invalid events.
+jsonu_spawn_event() {
+  SPAWN_MODE=""
+  SPAWN_ROLE=""
+  SPAWN_MESSAGE=""
+  SPAWN_CALL_ID=""
+  SPAWN_AGENT_ID=""
+  _JSE_TOOL=$(jsonu_get_root_string "$1" "tool_name")
+  case "$_JSE_TOOL" in
+    spawn_agent)
+      [ "$JSONU_PARSER_MODE" != sed ] || return 1
+      _JSE_PY=$(jsonu_python) || return 1
+      _JSE_DATA=$(printf '%s' "$1" | "$_JSE_PY" -c '
+import json
+import re
+import sys
+import uuid
+
+try:
+    event = json.load(sys.stdin)
+    if event["tool_name"] != "spawn_agent" or event["hook_event_name"] != sys.argv[1]:
+        sys.exit(1)
+    session = event["session_id"]
+    call = event["tool_use_id"]
+    tool = event["tool_input"]
+    role = tool["agent_type"]
+    message = tool["message"]
+    if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}", session) or session.endswith("."):
+        sys.exit(1)
+    if not isinstance(call, str) or not re.fullmatch(r"[\x21-\x7e]{1,256}", call):
+        sys.exit(1)
+    if not isinstance(role, str) or not re.fullmatch(r"rtl-agent-team:[a-z0-9][a-z0-9-]*", role):
+        sys.exit(1)
+    if not isinstance(message, str):
+        sys.exit(1)
+    agent_id = ""
+    if sys.argv[1] == "PostToolUse":
+        response = json.loads(event["tool_response"])
+        agent_id = response["agent_id"]
+        if not isinstance(agent_id, str) or str(uuid.UUID(agent_id)) != agent_id.lower():
+            sys.exit(1)
+    print(json.dumps({"role": role, "message": message,
+                      "call": call, "agent_id": agent_id}))
+except (KeyError, TypeError, ValueError, AttributeError):
+    sys.exit(1)
+' "$2" 2>/dev/null) || return 1
+      _JSE_ROLE=$(jsonu_get_root_string "$_JSE_DATA" "role")
+      SPAWN_MESSAGE=$(jsonu_get_root_string "$_JSE_DATA" "message")
+      SPAWN_CALL_ID=$(jsonu_get_root_string "$_JSE_DATA" "call")
+      SPAWN_AGENT_ID=$(jsonu_get_root_string "$_JSE_DATA" "agent_id")
+      SPAWN_MODE="native-spawn"
+      ;;
+    Agent|"")
+      _JSE_ROLE=$(jsonu_get_input_string "$1" "subagent_type")
+      SPAWN_MESSAGE=$(jsonu_get_input_string "$1" "prompt")
+      ;;
+    *) return 1 ;;
+  esac
+  case "$_JSE_ROLE" in
+    rtl-agent-team:*) SPAWN_ROLE="${_JSE_ROLE#rtl-agent-team:}" ;;
+    *) return 1 ;;
+  esac
+  [ -n "$SPAWN_ROLE" ]
+}

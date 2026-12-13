@@ -114,6 +114,37 @@ audit_init_session() {
   return 0
 }
 
+
+# Native spawn correlation is checked while holding the existing trace lock.
+# Reject malformed traces, duplicate starts, orphan/mismatched completions and
+# replays. Legacy audit callers do not request this stricter transition.
+_audit_native_spawn_transition() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  _ANST_PY=$(jsonu_python) || return 1
+  printf '%s' "$2" | "$_ANST_PY" -c '
+import json
+import sys
+
+try:
+    event = json.load(sys.stdin)
+    with open(sys.argv[1], encoding="utf-8") as trace:
+        previous = [json.loads(line) for line in trace]
+    related = [item for item in previous
+               if item.get("tool_use_id") == event["tool_use_id"]]
+    if event["event"] == "spawn_start":
+        valid = not related
+    else:
+        valid = (event["event"] == "spawn_complete"
+                 and len(related) == 1
+                 and related[0].get("event") == "spawn_start"
+                 and related[0].get("status") == "started"
+                 and related[0].get("agent") == event["agent"])
+    sys.exit(0 if valid else 1)
+except (OSError, KeyError, TypeError, ValueError, AttributeError):
+    sys.exit(1)
+' "$1" 2>/dev/null
+}
+
 # Append a trace event to trace.jsonl. Adds ts and seq automatically.
 # Usage: SEQ=$(audit_trace_append "$CWD" '{"event":"spawn_start","agent":"foo"}')
 # The input JSON must NOT include ts or seq — they are prepended.
@@ -121,6 +152,7 @@ audit_init_session() {
 audit_trace_append() {
   _ATA_CWD="$1"
   _ATA_JSON="$2"
+  _ATA_MODE="${3:-}"
   _ATA_ID=$(audit_session_id "$_ATA_CWD")
 
   if [ -z "$_ATA_ID" ]; then
@@ -138,6 +170,10 @@ audit_trace_append() {
   # Atomic seq generation + append under lock
   _ATA_SEQ=0
   if acquire_lock "$_ATA_TRACE"; then
+    if [ "$_ATA_MODE" = native-spawn ] && ! _audit_native_spawn_transition "$_ATA_TRACE" "$_ATA_JSON"; then
+      release_lock "$_ATA_TRACE"
+      return 1
+    fi
     # Count existing lines for seq number
     if [ -f "$_ATA_TRACE" ]; then
       _ATA_SEQ=$(wc -l < "$_ATA_TRACE" | tr -d ' ')
@@ -147,10 +183,15 @@ audit_trace_append() {
     # Merge ts and seq into the JSON object
     # Strip leading { from input, prepend ts+seq fields
     _ATA_BODY=$(printf '%s' "$_ATA_JSON" | sed 's/^[[:space:]]*{//')
-    printf '{"ts":"%s","seq":%s,%s\n' "$_ATA_TS" "$_ATA_SEQ" "$_ATA_BODY" >> "$_ATA_TRACE"
+    if ! printf '{"ts":"%s","seq":%s,%s\n' "$_ATA_TS" "$_ATA_SEQ" "$_ATA_BODY" >> "$_ATA_TRACE"; then
+      release_lock "$_ATA_TRACE"
+      return 1
+    fi
 
     release_lock "$_ATA_TRACE"
   else
+    # Never claim a native correlated transition without the trace lock.
+    [ "$_ATA_MODE" != native-spawn ] || return 1
     # Fallback: append without lock (better than losing the event)
     if [ -f "$_ATA_TRACE" ]; then
       _ATA_SEQ=$(wc -l < "$_ATA_TRACE" | tr -d ' ')

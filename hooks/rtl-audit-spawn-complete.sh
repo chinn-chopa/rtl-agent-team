@@ -15,18 +15,12 @@ RAT_DIR=$(rat_project_dir "$CWD")
 [ -z "$RAT_DIR" ] && { emit_post_continue; }
 CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd into a subdirectory
 
-# Only handle rtl-agent-team agents
-AGENT_TYPE=$(jsonu_get_input_string "$INPUT" "subagent_type")
-[ -z "$AGENT_TYPE" ] && emit_post_continue
-
-case "$AGENT_TYPE" in
-  rtl-agent-team:*)
-    SHORT_NAME="${AGENT_TYPE#rtl-agent-team:}"
-    ;;
-  *)
-    emit_post_continue
-    ;;
-esac
+# Select the actual host's schema; do not infer RAT identity from a generic worker.
+jsonu_spawn_event "$INPUT" PostToolUse || emit_post_continue
+SHORT_NAME="$SPAWN_ROLE"
+if [ "$SPAWN_MODE" = native-spawn ] && [ ! -f "$SCRIPT_DIR/../agents/$SHORT_NAME.md" ]; then
+  emit_post_continue
+fi
 
 # Check if audit is initialized
 _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
@@ -44,8 +38,12 @@ fi
 
 # Log spawn_complete event
 _SAFE_AGENT=$(jsonu_escape "$SHORT_NAME")
+_AUDIT_FIELDS=""
+if [ "$SPAWN_MODE" = native-spawn ]; then
+  _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"agent_id\":\"$(jsonu_escape "$SPAWN_AGENT_ID")\""
+fi
 audit_trace_append "$CWD" \
-  "{\"event\":\"spawn_complete\",\"agent\":\"${_SAFE_AGENT}\",\"detail\":\"Agent ${_SAFE_AGENT} spawn completed\",\"status\":\"success\"}" \
-  >/dev/null
+  "{\"event\":\"spawn_complete\",\"agent\":\"${_SAFE_AGENT}\",\"detail\":\"Agent ${_SAFE_AGENT} spawn completed\",\"status\":\"success\"${_AUDIT_FIELDS}}" "$SPAWN_MODE" \
+  >/dev/null || emit_post_continue
 
 printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[SPAWN OK] %s"}}' "$_SAFE_AGENT"
