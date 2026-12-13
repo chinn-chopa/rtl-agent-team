@@ -163,47 +163,38 @@ audit_trace_append() {
     return 1
   fi
 
-  _ATA_RAT=$(rat_project_dir "$_ATA_CWD") || _ATA_RAT="$_ATA_CWD/.rat"
-  _ATA_TRACE="$_ATA_RAT/audit/$_ATA_ID/trace.jsonl"
-  mkdir -p "$(dirname "$_ATA_TRACE")"
+  _ATA_RAT=$(rat_project_dir "$_ATA_CWD"); _ATA_RC=$?
+  [ "$_ATA_RC" -ne 2 ] || return 1
+  [ -n "$_ATA_RAT" ] || _ATA_RAT="$_ATA_CWD/.rat"
+  _ATA_SESSION="$_ATA_RAT/audit/$_ATA_ID"
+  _ATA_TRACE="$_ATA_SESSION/trace.jsonl"
+  [ ! -L "$_ATA_RAT" ] && [ ! -L "$_ATA_RAT/audit" ] &&
+    [ ! -L "$_ATA_SESSION" ] && [ ! -L "$_ATA_TRACE" ] &&
+    [ ! -L "$_ATA_TRACE.lock" ] || return 1
+  mkdir -p "$_ATA_SESSION" || return 1
 
-  # Generate timestamp
-  _ATA_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%S+00:00)
-
-  # Atomic seq generation + append under lock
-  _ATA_SEQ=0
-  if acquire_lock "$_ATA_TRACE"; then
-    if [ "$_ATA_MODE" = native-spawn ] && ! _audit_native_spawn_transition "$_ATA_TRACE" "$_ATA_JSON"; then
-      release_lock "$_ATA_TRACE"
-      return 1
-    fi
-    # Count existing lines for seq number
-    if [ -f "$_ATA_TRACE" ]; then
-      _ATA_SEQ=$(wc -l < "$_ATA_TRACE" | tr -d ' ')
-    fi
-    _ATA_SEQ=$((_ATA_SEQ + 1))
-
-    # Merge ts and seq into the JSON object
-    # Strip leading { from input, prepend ts+seq fields
-    _ATA_BODY=$(printf '%s' "$_ATA_JSON" | sed 's/^[[:space:]]*{//')
-    if ! printf '{"ts":"%s","seq":%s,%s\n' "$_ATA_TS" "$_ATA_SEQ" "$_ATA_BODY" >> "$_ATA_TRACE"; then
-      release_lock "$_ATA_TRACE"
-      return 1
-    fi
-
+  # Every writer of this trace must honor the same strict lock. Neither a
+  # native transition nor a legacy append may reclaim it or append unlocked.
+  acquire_lock "$_ATA_TRACE" strict || return 1
+  if [ -L "$_ATA_TRACE" ] || { [ "$_ATA_MODE" = native-spawn ] &&
+       ! _audit_native_spawn_transition "$_ATA_TRACE" "$_ATA_JSON"; }; then
     release_lock "$_ATA_TRACE"
-  else
-    # Never claim a native correlated transition without the trace lock.
-    [ "$_ATA_MODE" != native-spawn ] || return 1
-    # Fallback: append without lock (better than losing the event)
-    if [ -f "$_ATA_TRACE" ]; then
-      _ATA_SEQ=$(wc -l < "$_ATA_TRACE" | tr -d ' ')
-    fi
-    _ATA_SEQ=$((_ATA_SEQ + 1))
-    _ATA_BODY=$(printf '%s' "$_ATA_JSON" | sed 's/^[[:space:]]*{//')
-    printf '{"ts":"%s","seq":%s,%s\n' "$_ATA_TS" "$_ATA_SEQ" "$_ATA_BODY" >> "$_ATA_TRACE"
+    return 1
   fi
 
+  _ATA_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%S+00:00)
+  _ATA_SEQ=0
+  if [ -f "$_ATA_TRACE" ]; then
+    _ATA_SEQ=$(wc -l < "$_ATA_TRACE" | tr -d ' ')
+  fi
+  _ATA_SEQ=$((_ATA_SEQ + 1))
+  # Merge ts and seq into the JSON object.
+  _ATA_BODY=$(printf '%s' "$_ATA_JSON" | sed 's/^[[:space:]]*{//')
+  if ! printf '{"ts":"%s","seq":%s,%s\n' "$_ATA_TS" "$_ATA_SEQ" "$_ATA_BODY" >> "$_ATA_TRACE"; then
+    release_lock "$_ATA_TRACE"
+    return 1
+  fi
+  release_lock "$_ATA_TRACE"
   printf '%s' "$_ATA_SEQ"
 }
 

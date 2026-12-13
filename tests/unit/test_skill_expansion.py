@@ -371,3 +371,39 @@ def test_expansion_preserves_late_activation_refusal(tmp_project, expansion_env)
     assert result["decision"] == "block"
     assert json.loads(active.read_text()) == owner_state
     assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+def test_native_owner_completion_releases_phase_for_next_session(tmp_project):
+    """Completed owner state, not age or a foreign claim, permits the next entry."""
+    owner = "00000000-0000-4000-8000-000000000001"
+    other = "00000000-0000-4000-8000-000000000002"
+    skill = "rtl-agent-team:rtl-p4-rapid-impl"
+    first = native_entry(tmp_project, skill, session=owner)
+    assert first.returncode == 0, first.stdout + first.stderr
+    state = tmp_project / ".rat/state"
+    active = state / "skill-active.json"
+    receipt = json.loads(active.read_text())
+    # Fixture marks completion; actual EDA and criterion evidence are tested
+    # separately. The Stop gate must not grant ownership based on this alone.
+    receipt.update(all_complete=True, pending="")
+    active.write_text(json.dumps(receipt))
+    before = active.read_bytes()
+    denied = native_entry(tmp_project, skill, session=other)
+    assert denied.returncode != 0
+    assert active.read_bytes() == before
+    foreign_stop = run_hook(HOOKS_DIR / "rtl-skill-completion-gate.sh", {
+        "cwd": str(tmp_project), "session_id": other, "hook_event_name": "Stop",
+        "stop_hook_active": False,
+    })
+    assert foreign_stop == {"continue": True}
+    assert active.read_bytes() == before
+    owner_stop = run_hook(HOOKS_DIR / "rtl-skill-completion-gate.sh", {
+        "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        "stop_hook_active": False,
+    })
+    assert owner_stop == {"continue": True}, owner_stop
+    assert not active.exists()
+    second = native_entry(tmp_project, skill, session=other)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert json.loads(active.read_text())["owner_session_id"] == other
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()

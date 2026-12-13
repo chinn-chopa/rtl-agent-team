@@ -69,8 +69,30 @@ Run this once for the top-level invocation, not for individual workers or
 nested action handoffs. Do not retry entry to make an incomplete gate pass.
 On Claude Code retain its normal Skill/slash-command hooks; do not run the
 explicit entry command in addition. Other hosts retain their current route.
-Nested actions and concurrent sessions require the separate ownership
-qualification before this pilot route is extended.
+### Ownership and interrupted entry
+
+The active completion state belongs to the explicit thread that entered it.
+A different session must wait for the owner to finish. Only the owner's
+completion Stop can release its completed state; a foreign Stop cannot
+release or adopt it. Ordinary workers may keep independent audit traces but
+must not replace the top-level phase manifest. A mapped orchestrator spawn
+must match the active owner and skill, and obtain its native start receipt
+before refreshing the manifest.
+
+All audit trace appends use the strict trace lock. A busy trace refuses the
+append rather than claiming success or appending without a lock; legacy
+audit records may therefore be missing under contention. Retry through the
+normal supported lifecycle only after resolving the cause.
+
+If a hook was interrupted, first stop the affected sessions and workers and
+verify the lock holder and all possible writers have ceased. Preserve the
+state and audit receipts. Do not remove locks based only on age or PID, mark
+criteria complete, or edit the owner ID to transfer work. If the owner
+cannot resume and safe recovery cannot be established, report BLOCKED for
+explicit operator recovery. There is no automatic ownership transfer.
+
+Nested action handoffs and other concurrent host routes require separate
+qualification before this top-level pilot route is extended.
 
 When delegating EDA work on hosts without session hooks, give workers the
 project root and a distinct `RAT_EXPERIMENT_ID` per parallel experiment. The

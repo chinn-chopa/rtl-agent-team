@@ -146,6 +146,83 @@ jsonu_detect_parser
         )
         assert "SEQ=1" in stdout
 
+    @pytest.mark.parametrize("mode", ["", "native-spawn"])
+    @pytest.mark.parametrize("aged", [False, True])
+    def test_trace_writers_never_bypass_existing_lock(self, tmp_project, mode, aged):
+        sid = "trace-lock"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        trace.write_text('{"event":"session_start","seq":1}\n')
+        lock = trace.with_name("trace.jsonl.lock")
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        if aged:
+            os.utime(lock, (1, 1))
+        before = trace.read_bytes()
+        event = json.dumps({
+            "event": "spawn_start", "agent": "rtl-coder", "status": "started",
+            "tool_use_id": "call-a", "spawn_api": "v1",
+        })
+        stdout, _, rc = self._source_and_run(
+            tmp_project, f'audit_trace_append "{tmp_project}" \'{event}\' "{mode}"',
+            env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "0", "FLOCK_STALE_AGE": "30"},
+        )
+        assert rc != 0, stdout
+        assert trace.read_bytes() == before
+        assert lock.is_dir()
+        assert (lock / "pid").read_text() == str(os.getpid())
+
+    @pytest.mark.parametrize("kind", ["trace", "session", "lock"])
+    def test_trace_append_refuses_linked_paths(self, tmp_project, kind):
+        sid = "trace-link"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        outside = tmp_project / "outside"
+        outside.mkdir()
+        target = outside / "trace.jsonl"
+        target.write_text('{"event":"outside","seq":1}\n')
+        original = target.read_bytes()
+        if kind == "trace":
+            trace.symlink_to(target)
+        elif kind == "session":
+            trace.parent.rmdir()
+            trace.parent.symlink_to(outside, target_is_directory=True)
+        else:
+            trace.write_text('{"event":"session_start","seq":1}\n')
+            trace.with_name("trace.jsonl.lock").symlink_to(outside, target_is_directory=True)
+        stdout, _, rc = self._source_and_run(
+            tmp_project, f'audit_trace_append "{tmp_project}" \'{{"event":"test"}}\'',
+            env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "0"},
+        )
+        assert rc != 0, stdout
+        assert target.read_bytes() == original
+        if kind == "lock":
+            assert trace.with_name("trace.jsonl.lock").is_symlink()
+            assert trace.read_text() == '{"event":"session_start","seq":1}\n'
+
+    def test_trace_serializes_concurrent_writers(self, tmp_project):
+        from concurrent.futures import ThreadPoolExecutor
+
+        sid = "concurrent-trace"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        trace.write_text('{"event":"session_start","seq":1}\n')
+
+        def append(index):
+            event = json.dumps({"event": "artifact_write", "detail": f"fixture-{index}"})
+            return self._source_and_run(
+                tmp_project, f'audit_trace_append "{tmp_project}" \'{event}\'',
+                env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "5"},
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(append, range(4)))
+        assert all(rc == 0 for _, _, rc in results), results
+        rows = [json.loads(line) for line in trace.read_text().splitlines()]
+        assert [row["seq"] for row in rows] == [1, 2, 3, 4, 5]
+        assert {row["detail"] for row in rows[1:]} == {f"fixture-{i}" for i in range(4)}
+        assert not trace.with_name("trace.jsonl.lock").exists()
+
     def test_save_prompt(self, tmp_project):
         self._source_and_run(
             tmp_project,
