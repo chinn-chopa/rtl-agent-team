@@ -803,3 +803,71 @@ def test_native_codex_v2_spawn_uses_task_identity(project, with_nickname):
     replay = complete(response)
     assert "SPAWN OK" not in replay.get("hookSpecificOutput", {}).get("additionalContext", "")
     assert trace.read_bytes() == completed
+
+
+def test_native_windows_explicit_phase_entry(project, monkeypatch):
+    """Run the actual entry command in Git Bash, not a live Codex delegation."""
+    root, bash, _, _ = project
+    sid = "00000000-0000-4000-8000-000000000003"
+    monkeypatch.setenv("CODEX_THREAD_ID", sid)
+    monkeypatch.setenv("RAT_PROJECT_ROOT", str(root))
+    monkeypatch.setenv("HOME", str(root / "fixture home"))
+    monkeypatch.setenv("RTL_FORCE_PYTHON_PARSER", "1")
+    monkeypatch.delenv("RTL_FORCE_JSON_FALLBACK", raising=False)
+    monkeypatch.setenv("RAT_STOP_BLOCK_LIMIT", "3")
+    marker = root / ".claude/rules/rtl-coding-conventions.md"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("# Fixture conventions\n", encoding="utf-8")
+    state = root / ".rat/state"
+    prior = state / "compliance-report.json"
+    prior.write_text('{"verdict":"PASS","phase":"previous"}', encoding="utf-8")
+    native_hook(project, "rtl-audit-init.sh", {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+        "source": "startup", "transcript_path": None, "permission_mode": "default",
+    })
+    trace = root / ".rat/audit" / sid / "trace.jsonl"
+
+    def enter(skill):
+        return subprocess.run(
+            [str(bash), str(REPO_ROOT / "hooks/rtl-skill-expansion.sh"),
+             "--native-entry", "rtl-agent-team:" + skill],
+            cwd=root, input="", text=True, capture_output=True, timeout=30,
+        )
+
+    snapshot = {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()}
+    before = trace.read_bytes()
+    denied = enter("rtl-p5b-silicon-validation")
+    assert denied.returncode != 0, denied.stdout + denied.stderr
+    assert "P5A" in denied.stdout + denied.stderr
+    assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == snapshot
+    assert trace.read_bytes() == before
+
+    accepted = enter("rtl-p4-rapid-impl")
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    output = json.loads(accepted.stdout)
+    assert output["hookSpecificOutput"]["hookEventName"] == "RatExplicitSkillEntry"
+    assert "[RTL Skill Completion Loop ACTIVATED]" in output["hookSpecificOutput"]["additionalContext"]
+    assert not prior.exists()
+    assert (state / "p4-state.json").is_file()
+    assert json.loads((state / "compliance-state.json").read_text())["phase"] == "rtl-p4-rapid-impl"
+    manifest = json.loads((state / "spawn-context.json").read_text())
+    assert manifest["pipeline"]["current_phase"] == 4
+    assert manifest["pipeline"]["skill_invoked"] == "rtl-p4-rapid-impl"
+    assert Path(manifest["project_root"]).resolve() == root.resolve()
+    active = state / "skill-active.json"
+    completion = json.loads(active.read_text())
+    assert completion["skill"] == "rtl-p4-rapid-impl"
+    assert completion["all_complete"] is False
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert [entry["event"] for entry in events] == ["session_start", "skill_entry"]
+    assert events[-1]["agent"] == "rtl-p4-rapid-impl"
+    assert events[-1]["phase"] == 4
+
+    stop = native_hook(project, "rtl-skill-completion-gate.sh", {
+        "cwd": str(root), "session_id": sid, "turn_id": "entry-fixture-turn",
+        "hook_event_name": "Stop", "stop_hook_active": False,
+        "transcript_path": None, "permission_mode": "default",
+    })
+    assert stop.get("decision") == "block", stop
+    assert "remaining criteria" in stop["reason"]
+    assert active.is_file(), "pending completion state must remain active"

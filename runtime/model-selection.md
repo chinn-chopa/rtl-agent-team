@@ -44,6 +44,30 @@ for the task and return its normal artifact and evidence handoff.
 For a direct skill invocation, load `skills/<skill>/SKILL.md` from the plugin
 and resolve relative references there.
 
+## Explicit phase entry on Codex
+
+For a direct top-level invocation of `rtl-p4-rapid-impl` or
+`rtl-p5b-silicon-validation` from the installed RAT plugin on Codex, enter
+the phase before delegating or changing project files. Use the actual absolute
+plugin installation path and run from the initialized RAT project root:
+
+```sh
+sh "$plugin_root/hooks/rtl-skill-expansion.sh" --native-entry "rtl-agent-team:$action_skill"
+```
+
+Set `action_skill` to the exact short name of the action being executed.
+On Windows use the existing Git Bash runtime. Keep the host-provided
+`CODEX_THREAD_ID` unchanged; do not synthesize a thread ID, hook event or
+permission grant. Use the actual command exit status: on nonzero, report the
+reason and stop phase dispatch (including delegation). A successful entry
+initializes existing phase/completion state; it is not an EDA verdict.
+Run this once for the top-level invocation, not for individual workers or
+nested action handoffs. Do not retry entry to make an incomplete gate pass.
+On Claude Code retain its normal Skill/slash-command hooks; do not run the
+explicit entry command in addition. Other hosts retain their current route.
+Nested actions and concurrent sessions require the separate ownership
+qualification before this pilot route is extended.
+
 When delegating EDA work on hosts without session hooks, give workers the
 project root and a distinct `RAT_EXPERIMENT_ID` per parallel experiment. The
 bundled runner reads effective settings before project initialization. Run
