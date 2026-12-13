@@ -324,8 +324,16 @@ evidence. The standard evidence classifier, tracked-source and failed-case
 rerun rules are retained.
 
 Run-only, free-form tool/simulation flag strings, DPI/C++ harnesses, other
-simulators, filelist library directives, experiment ownership, shell setup and
-remote backends are explicitly outside this slice. Native replay is represented
+simulators, filelist library directives, shell setup and remote backends are
+explicitly outside this slice. Native Icarus accepts RAT_EXPERIMENT_ID:
+project-relative output paths map beneath experiment/<id>/ (explicit paths
+already beneath that experiment are preserved). A native Python owner holds
+the existing portable kernel lock from namespace preparation through evidence
+publication. Persistent lock files live in experiment/.rat-locks, keyed by
+case-folded ID; do not remove or replace them. Linked/reparse and reserved
+directory components are rejected. Each invocation still uses fresh run
+directories. Windows cleanup/recovery and the other native wrappers are
+separate qualification slices; do not manually delete active namespaces. Native replay is represented
 by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows
 CI job installs the native Icarus package from MSYS2 UCRT64 and executes

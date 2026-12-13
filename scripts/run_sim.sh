@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.3
+# rat-version: 1.0.4
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -151,8 +151,8 @@ native_windows_path() {
 # Windows uses native Python and literal argument vectors, not POSIX
 # command strings, inherited Bash PIDs or tee as the evidence source.
 native_windows_sim() {
-  if [[ -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$TOOL_ARGS$SIM_ARGS$DPI_LIB$CPP_HARNESS" || $RUN_ONLY -ne 0 ]]; then
-    echo "ERROR: native Windows run_sim supports local Icarus compile/run or compile-only; no experiments, context, remote mode, run-only, free-form flags, DPI or C++ harness" >&2
+  if [[ -n "${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" || -n "$TOOL_ARGS$SIM_ARGS$DPI_LIB$CPP_HARNESS" || $RUN_ONLY -ne 0 ]]; then
+    echo "ERROR: native Windows run_sim supports local Icarus compile/run or compile-only; no context, remote mode, run-only, free-form flags, DPI or C++ harness" >&2
     return 2
   fi
   if [[ ! -f "$RUNNER_HELPER" ]]; then

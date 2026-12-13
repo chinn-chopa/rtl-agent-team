@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.9
+# rat-version: 1.0.10
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -553,11 +554,13 @@ def install_generated_ignore(directory: Path, patterns: str) -> None:
     ignore = directory / ".gitignore"
     # Link a complete ignore file atomically so simultaneous starters cannot see a partial file.
     if not ignore.exists():
-        with tempfile.NamedTemporaryFile(dir=directory) as pending:
-            pending.write(patterns.encode())
-            pending.flush()
+        # Close the staged file before linking it: Windows delete-on-close
+        # temporary handles do not reliably allow this operation.
+        with tempfile.TemporaryDirectory(dir=directory) as temporary:
+            pending = Path(temporary) / "ignore"
+            pending.write_bytes(patterns.encode())
             try:
-                os.link(pending.name, ignore)
+                os.link(pending, ignore)
             except FileExistsError:
                 pass
     if ignore.is_symlink() or not ignore.is_file():
@@ -588,6 +591,62 @@ def experiment_output(directory: Path, value: str) -> Path:
     if path.relative_to(directory).parts[:1] in ((".git",), (".gitignore",), (".rat",)):
         raise ValueError(f"reserved experiment output: {value}")
     return path
+
+
+def windows_plain_directory(root: Path, path: Path) -> None:
+    """Check all existing directory components, including NTFS reparse points."""
+    current = root
+    for part in path.relative_to(root).parts:
+        if part == ".." or os.path.isreserved(part):
+            raise ValueError(f"invalid Windows experiment directory: {path}")
+        current /= part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError(f"experiment directory cannot be linked or redirected: {current}")
+    if path.resolve() != path:
+        raise ValueError(f"experiment directory cannot use an alias: {path}")
+
+
+def windows_experiment_output(root: Path, value: str, cleanup: ExitStack) -> Path:
+    """Own a native experiment until the enclosing runner has published evidence."""
+    name = os.environ["RAT_EXPERIMENT_ID"]
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name)
+            or os.path.isreserved(name)):
+        raise ValueError(f"invalid Windows experiment ID: {name}")
+    directory = root / "experiment" / name
+    requested = Path(value)
+    if not value or ".." in requested.parts or (requested.anchor and not requested.is_absolute()):
+        raise ValueError(f"invalid Windows experiment output: {value}")
+    requested = root / requested
+    relative = requested.relative_to(root)
+    if relative.parts and relative.parts[0].casefold() == "experiment":
+        output = requested
+        if not output.is_relative_to(directory):
+            raise ValueError(f"output must stay inside {directory}: {value}")
+    else:
+        output = directory / relative
+    parts = output.relative_to(directory).parts
+    if parts and parts[0].casefold() in (".git", ".gitignore", ".rat"):
+        raise ValueError(f"reserved experiment output: {value}")
+    windows_plain_directory(root, output)
+    # Persistent locks are outside the deletable namespace. Case variants
+    # must contend for the same lock on case-insensitive Windows volumes.
+    locks = directory.parent / ".rat-locks"
+    windows_plain_directory(root, locks)
+    install_generated_ignore(locks, "*\n")
+    windows_plain_directory(root, locks)
+    try:
+        cleanup.enter_context(locked_file(locks / (name.casefold() + ".lock"), blocking=False))
+    except BlockingIOError as exc:
+        raise ValueError(f"experiment already running: {name}") from exc
+    windows_plain_directory(root, output)
+    if pre_init_state_root(root) is None:
+        windows_plain_directory(root, runtime_state_root(root))
+    experiment_directory(root)
+    return output
 
 
 def remote_shell_command(script: str) -> str:
@@ -1432,16 +1491,16 @@ def windows_iverilog_flags(details: dict) -> list[str]:
     return result
 
 
-def simulate_iverilog_windows(args, root: Path, config: dict) -> int:
+def simulate_iverilog_windows(args, root: Path, config: dict, cleanup: ExitStack) -> int:
     """Native Windows adapter for the existing run_sim.sh Icarus contract."""
     from rat_windows_process import resolve_executable
     from verify_evidence import begin_record, finish
 
     if os.name != "nt":
         raise ValueError("simulate-iverilog is the native Windows run_sim adapter")
-    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+    if (backend(config) not in ("auto", "local")
             or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
-        raise ValueError("native Windows run_sim supports only local execution without experiments or context")
+        raise ValueError("native Windows run_sim supports only local execution without context")
     simulator = args.sim
     if simulator in ("", "auto"):
         simulator = config.get("preferences", {}).get("simulator") or "iverilog"
@@ -1480,7 +1539,10 @@ def simulate_iverilog_windows(args, root: Path, config: dict) -> int:
         return paths, windows_iverilog_flags(details)
 
     _, input_flags = current_inputs()
-    parent = (root / args.outdir).resolve()
+    if os.environ.get("RAT_EXPERIMENT_ID"):
+        parent = windows_experiment_output(root, args.outdir, cleanup)
+    else:
+        parent = (root / args.outdir).resolve()
     if not parent.is_relative_to(root) or parent == root:
         raise ValueError("native Windows simulation output must be a subdirectory of the project")
     # Unique directories prevent a previous build artifact or log from being
@@ -1971,7 +2033,8 @@ def main() -> int:
         if args.command == "verify-run":
             return verify_run(args, root, config)
         if args.command == "simulate-iverilog":
-            return simulate_iverilog_windows(args, root, config)
+            with ExitStack() as cleanup:
+                return simulate_iverilog_windows(args, root, config, cleanup)
         if args.command == "lint-slang":
             return lint_slang_windows(args, root, config)
         if args.command == "regress-cocotb":

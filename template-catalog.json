@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.9",
-      "sha256": "6211c06d7d231186120bb1e281307276404bcfaaab3d37c785757951d9141c28"
+      "version": "1.0.10",
+      "sha256": "a61d357961a4d1788e7218906fc798881695b5149c94ea48b4b410fae9bfed83"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -30,8 +30,8 @@
       "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.3",
-      "sha256": "a3c6de830eb4f81eb27ca49cc187ea4e0fcbacbfc255acb19437fd7022917336"
+      "version": "1.0.4",
+      "sha256": "ab1c1708e65ff4d4cbcc0f33d978ef7022be359b0d43adcdb0802ccd59582fc8"
     },
     "scripts/verify_evidence.py": {
       "version": "1.0.7",
