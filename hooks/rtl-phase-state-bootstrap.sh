@@ -103,6 +103,15 @@ _P5B_TRACK_EOF
   fi
 fi
 
+# The explicit command already holds this lock across both child hooks.
+if [ "$HOOK_EVENT" != RatExplicitSkillEntry ] &&
+   { [ "$HOOK_EVENT" != PreToolUse ] || skillu_is_managed_action "$SHORT_NAME" "$PLUGIN_ROOT"; }; then
+  . "$SCRIPT_DIR/lib/flock-util.sh"
+  if ! skillu_begin_legacy_write "$RAT_DIR"; then
+    skillu_refuse_legacy_write "$SHORT_NAME" "$PLUGIN_ROOT"
+  fi
+fi
+
 # Loading a Skill can still be denied after PreToolUse. Do not switch the phase,
 # discard its prior report, or deploy state until the Skill call has succeeded.
 [ "$HOOK_EVENT" != "PreToolUse" ] || emit_continue "$SETUP_HINT"

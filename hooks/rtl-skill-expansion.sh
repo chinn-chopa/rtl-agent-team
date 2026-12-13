@@ -161,6 +161,13 @@ if [ "$RESUME_ENTRY" = true ]; then
 fi
 
 ACTIVATION=$(_run_entry_hook rtl-skill-activation.sh) || exit 2
+# Ownership may change between the two legacy child hooks. Preserve a late
+# refusal rather than hiding it behind previously collected bootstrap context.
+if [ "$(jsonu_get_root_string "$ACTIVATION" "decision")" = "block" ]; then
+  printf '%s' "$ACTIVATION"
+  [ "$NATIVE_ENTRY" = false ] || exit 2
+  exit 0
+fi
 PRE_CTX=$(_extract_ctx "$PREFLIGHT")
 ACT_CTX=$(_extract_ctx "$ACTIVATION")
 if [ "$NATIVE_ENTRY" = true ]; then

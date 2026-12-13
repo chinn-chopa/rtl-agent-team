@@ -119,6 +119,14 @@ STATE_DIR="$RAT_DIR/state"
 SKILL_STATE="$STATE_DIR/skill-active.json"
 CRITERIA_FILE="$PLUGIN_ROOT/skill-completion-criteria.json"
 
+# The explicit command already holds this lock across both child hooks.
+if [ "$HOOK_EVENT" != RatExplicitSkillEntry ]; then
+  . "$SCRIPT_DIR/lib/flock-util.sh"
+  if ! skillu_begin_legacy_write "$RAT_DIR"; then
+    skillu_refuse_legacy_write "$SHORT_NAME" "$PLUGIN_ROOT"
+  fi
+fi
+
 # Team mode: worker sessions skip skill state management (leader only).
 # A stale config is no team mode (teamu_config_is_stale removes it).
 TEAM_CONFIG="$STATE_DIR/team-config.json"

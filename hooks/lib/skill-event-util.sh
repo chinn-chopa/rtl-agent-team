@@ -83,3 +83,39 @@ except (OSError, ValueError, TypeError, AttributeError):
       ;;
   esac
 }
+
+# Serialize legacy phase writers against explicit entry and completion. A
+# native-owned or unparseable active loop must never be treated as legacy.
+# Call in the hook shell, not a command substitution: the trap owns the lock.
+skillu_begin_legacy_write() {
+  _SLW_LOCK="$1/phase-entry"
+  [ ! -L "$_SLW_LOCK.lock" ] || return 1
+  acquire_lock "$_SLW_LOCK" strict || return 1
+  trap 'release_lock "$_SLW_LOCK"' 0
+  trap 'exit 2' HUP INT TERM
+  _SLW_STATE="$1/state/skill-active.json"
+  if [ -e "$_SLW_STATE" ] || [ -L "$_SLW_STATE" ]; then
+    _SLW_OWNER=$(skillu_state_owner "$_SLW_STATE") || return 1
+    [ -z "$_SLW_OWNER" ] || return 1
+  fi
+  return 0
+}
+
+# Refuse tracked actions, not passive reference skills. An accepted Skill tool
+# call cannot be retroactively denied; tell its caller not to dispatch work.
+skillu_is_managed_action() {
+  case "$1" in rat-init-project|rat-setup) return 0 ;; esac
+  [ -f "$2/skill-completion-criteria.json" ] || return 1
+  [ -n "$(jsonu_get_file_path_string "$2/skill-completion-criteria.json" "$1")" ]
+}
+
+skillu_refuse_legacy_write() {
+  if ! skillu_is_managed_action "$1" "$2"; then
+    emit_post_continue
+  fi
+  _SLW_MSG="[RAT] Phase entry refused: another native phase owns the state, or its ownership/lock cannot be verified. No phase state was changed. Do not start or restart this action."
+  if [ "$HOOK_EVENT" = PostToolUse ]; then
+    emit_post_context "$_SLW_MSG"
+  fi
+  emit_block "$_SLW_MSG"
+}

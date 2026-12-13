@@ -284,3 +284,90 @@ def test_native_p5b_resume_revalidates_preflight_without_resetting_state(tmp_pro
     assert "P5A" in repeat.stdout + repeat.stderr
     assert {p.name: p.read_bytes() for p in state.iterdir() if p.is_file()} == snapshot
     assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+@pytest.mark.parametrize("kind", ["foreign", "same", "invalid", "busy"])
+def test_legacy_skill_calls_cannot_overwrite_native_phase(tmp_project, expansion_env, kind):
+    state = tmp_project / ".rat/state"
+    owner = "00000000-0000-4000-8000-000000000001"
+    session = owner if kind == "same" else "legacy-other-session"
+    lock = tmp_project / ".rat/phase-entry.lock"
+    if kind == "busy":
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        os.utime(lock, (1, 1))
+    else:
+        (state / "skill-active.json").write_text(json.dumps({
+            "skill": "rtl-p4-rapid-impl", "active": True, "all_complete": False,
+            "owner_session_id": None if kind == "invalid" else owner,
+            "iteration": 3, "pending": "fixture pending",
+        }))
+    (state / "compliance-state.json").write_text('{"phase":"rtl-p4-rapid-impl"}')
+    (state / "compliance-report.json").write_text('{"verdict":"PASS"}')
+    (state / "spawn-context.json").write_text('{"fixture":"owner manifest"}')
+    snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()}
+    env = {**expansion_env, "FLOCK_TIMEOUT": "0"}
+    skill = "rtl-agent-team:rtl-p4-rapid-impl"
+    payload = {"cwd": str(tmp_project), "session_id": session,
+               "hook_event_name": "PreToolUse", "tool_name": "Skill",
+               "tool_input": {"skill": skill}}
+    denied = run_hook(HOOKS_DIR / "rtl-phase-state-bootstrap.sh", payload, env=env)
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    payload["hook_event_name"] = "PostToolUse"
+    for hook in ("rtl-phase-state-bootstrap.sh", "rtl-skill-activation.sh"):
+        result = run_hook(HOOKS_DIR / hook, payload, env=env)
+        output = result["hookSpecificOutput"]
+        assert output["hookEventName"] == "PostToolUse"
+        assert "Phase entry refused" in output["additionalContext"]
+        assert "ACTIVATED" not in output["additionalContext"]
+    result = expand(tmp_project, env, command=skill, session_id=session)
+    assert result["decision"] == "block"
+    assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in state.iterdir() if p.is_file()} == snapshot
+    assert lock.exists() == (kind == "busy")
+    if kind == "busy":
+        assert (lock / "pid").read_text() == str(os.getpid())
+
+
+def test_native_owner_does_not_block_passive_policy(tmp_project, expansion_env):
+    state = tmp_project / ".rat/state"
+    (state / "skill-active.json").write_text(json.dumps({
+        "skill": "rtl-p4-rapid-impl", "owner_session_id": "00000000-0000-4000-8000-000000000001",
+        "active": True, "all_complete": False, "iteration": 3, "pending": "fixture pending",
+    }))
+    before = {p.name: p.read_bytes() for p in state.iterdir()}
+    skill = "rtl-agent-team:rtl-p4-rapid-impl-policy"
+    assert expand(tmp_project, expansion_env, command=skill) == {"continue": True}
+    assert {p.name: p.read_bytes() for p in state.iterdir()} == before
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+
+def test_expansion_preserves_late_activation_refusal(tmp_project, expansion_env):
+    import shutil
+
+    # Deterministic interleaving: the bootstrap returned, then native entry
+    # established an owner before the actual legacy activation hook ran.
+    staged = tmp_project / "staged-hooks"
+    shutil.copytree(HOOKS_DIR, staged)
+    active = tmp_project / ".rat/state/skill-active.json"
+    owner_state = {
+        "skill": "rtl-p4-rapid-impl", "owner_session_id": "00000000-0000-4000-8000-000000000001",
+        "active": True, "all_complete": False, "iteration": 3, "pending": "fixture pending",
+    }
+    receipt = json.dumps(owner_state)
+    (staged / "rtl-phase-state-bootstrap.sh").write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        + "printf '%s' '" + receipt + "' > \"$FIXTURE_ACTIVE\"\n"
+        + "printf '%s' '{\"continue\":true,\"hookSpecificOutput\":"
+          "{\"hookEventName\":\"UserPromptExpansion\",\"additionalContext\":\"fixture bootstrap\"}}'\n"
+    )
+    skill = "rtl-agent-team:rtl-p4-rapid-impl"
+    payload = {"cwd": str(tmp_project), "session_id": "legacy", "hook_event_name": "UserPromptExpansion",
+               "expansion_type": "slash_command", "command_name": skill, "command_source": "plugin",
+               "prompt": f"/{skill}"}
+    result = run_hook(staged / "rtl-skill-expansion.sh", payload,
+                      env={**expansion_env, "FIXTURE_ACTIVE": str(active)})
+    assert result["decision"] == "block"
+    assert json.loads(active.read_text()) == owner_state
+    assert not (tmp_project / ".rat/phase-entry.lock").exists()
