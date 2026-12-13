@@ -450,3 +450,24 @@ The CI job installs pinned cocotb 2.1.0 only on the test runner and exercises
 real native Icarus cosimulation, negative RTL and seed cases, XML deletion,
 and the managed installed wrapper. No ADT runtime or installation policy
 changes.
+
+### Native Windows CI qualification
+
+CI tests the exact source SHA (PR head or push/dispatch SHA), not an implicit
+PR merge ref. Mergeability and integrated-candidate CI remain separate gates.
+CPython 3.14 is shared by the Windows contracts and three independent native
+EDA matrix jobs (Icarus, Slang and cocotb 2.1.0), with fail-fast disabled.
+Linux retains the 3.9/3.12/3.14 matrix without fail-fast, and macOS and the
+existing POSIX runtime and template checks remain. Each native EDA job must
+execute all selected tests; a skipped test, empty report, or nonzero pytest
+exit is a failure. Artifacts retain the checkout SHA, runtime/tool versions,
+JUnit and selected synthetic fixture logs/receipts when available, with
+run/attempt/source-specific names. Icarus is still installed from the rolling
+MSYS2 repository; recording its version is not an immutable toolchain pin.
+
+The ci-gate job requires success from all mandatory job groups. Only the
+existing conditional runtime-contracts skip on an ordinary branch push is
+permitted; PR, tag and manual runs require it. This is a workflow gate, not a
+change to repository branch-protection settings. A cancelled workflow is
+not qualification. Native EDA tests execute synthetic projects, not a live
+Codex session.
