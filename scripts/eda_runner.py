@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.12
+# rat-version: 1.0.13
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -1703,16 +1703,16 @@ def lint_slang_windows(args, root: Path, config: dict, cleanup: ExitStack) -> in
     return status
 
 
-def regress_cocotb_windows(args, root: Path, config: dict) -> int:
+def regress_cocotb_windows(args, root: Path, config: dict, cleanup: ExitStack) -> int:
     """Explicit, sequential native cocotb 2.1/Icarus regression; no Makefile emulation."""
     from rat_windows_process import resolve_executable
     from verify_evidence import begin_record, finish, validate_cocotb_xml
 
     if os.name != "nt":
         raise ValueError("regress-cocotb is the native Windows regression adapter")
-    if (backend(config) not in ("auto", "local") or os.environ.get("RAT_EXPERIMENT_ID")
+    if (backend(config) not in ("auto", "local")
             or os.environ.get("RAT_CONTEXT_TOOL") or os.environ.get("RAT_REMOTE_ACTIVE") == "1"):
-        raise ValueError("native cocotb regression supports only local execution without experiments or context")
+        raise ValueError("native cocotb regression supports only local execution without context")
     simulator = args.sim
     if simulator in ("", "auto"):
         simulator = config.get("preferences", {}).get("simulator") or "icarus"
@@ -1757,7 +1757,11 @@ def regress_cocotb_windows(args, root: Path, config: dict) -> int:
         requested = Path(value)
         if requested.anchor and not requested.is_absolute():
             raise ValueError("ambiguous Windows regression path")
-        path = windows_unowned_output(root, requested) if output else (root / requested).resolve()
+        if output:
+            path = (windows_experiment_output(root, value, cleanup) if os.environ.get("RAT_EXPERIMENT_ID")
+                    else windows_unowned_output(root, requested))
+        else:
+            path = (root / requested).resolve()
         if path == root or not path.is_relative_to(root):
             raise ValueError("native regression paths must be within the project")
         return path
@@ -2057,7 +2061,8 @@ def main() -> int:
             with ExitStack() as cleanup:
                 return lint_slang_windows(args, root, config, cleanup)
         if args.command == "regress-cocotb":
-            return regress_cocotb_windows(args, root, config)
+            with ExitStack() as cleanup:
+                return regress_cocotb_windows(args, root, config, cleanup)
         return run(args, root, config) if args.command == "run" else dispatch(args, root, config)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         print(f"EDA execution error: {exc}", file=sys.stderr)

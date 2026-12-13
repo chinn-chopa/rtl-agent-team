@@ -336,8 +336,7 @@ directories. Managed native output paths (including raw run logs, verify-run
 summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
 without ownership, including through an existing directory junction. This
 guards the runner's declared writes, not arbitrary trusted tool or project
-code or concurrent external filesystem changes. Windows cleanup/recovery and native cocotb experiments are
-separate qualification slices; do not manually delete active namespaces. Native replay is represented
+code or concurrent external filesystem changes. Windows cleanup/recovery remains a separate qualification slice; do not manually delete active namespaces. Native replay is represented
 by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows
 CI job installs the native Icarus package from MSYS2 UCRT64 and executes
@@ -371,6 +370,13 @@ unsupported-route and installed-template tests. It does not install slang on
 the user's PC or change ADT's tool requirements.
 
 ### Native Windows run_regression.sh — cocotb 2.1 / Icarus
+
+Native cocotb campaigns accept RAT_EXPERIMENT_ID through the same persistent
+per-ID lock and output mapping as native Icarus and Slang. Ownership spans the
+whole campaign, including compile, all seeds, reports, and functional
+verification evidence publication. Failed-case identity and exact rerun
+requirements do not change; the original and installed runner paths remain
+separately bound.
 
 Native Windows requires an explicit input contract, not an implicit conversion
 of the project's Makefile. For example, from Git Bash in a RAT project:

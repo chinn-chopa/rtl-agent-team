@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.12",
-      "sha256": "79a843606e5bbcb05486679e598b37359aa715608660912ffccd76798854f250"
+      "version": "1.0.13",
+      "sha256": "3195d7265bfc17213a1be5cf29537570fd64692d0a915ce2768fdf684a89e12c"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -102,8 +102,8 @@
       "sha256": "944867e10ee9623cc0c9ae67dd0e72513bc3f67f330d6d6d9d2920565281b2b5"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
-      "version": "1.0.1",
-      "sha256": "221dda49ab2294c7140f8b26efcd0f53660579ea233f00967f506215d40822e5"
+      "version": "1.0.2",
+      "sha256": "07a09bfd3b22109c8e6fb3c68b003181ce13bc88aba3915ff18f5d82e615d3b5"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
       "version": "1.0.0",

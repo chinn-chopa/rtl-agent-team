@@ -159,6 +159,7 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     # The compile is real. Inject an execution error at the first seed's
     # native process boundary to exercise the campaign's accounting.
     import argparse
+    from contextlib import ExitStack
 
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     import eda_runner
@@ -175,7 +176,8 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     options = argparse.Namespace(sim="icarus", top="dut", module="top", test_module="test_dut",
                                  seeds="1 2", max_fail_rate=100, tb_dir="sim",
                                  outdir="sim/regression", filelist="rtl/files.f")
-    assert eda_runner.regress_cocotb_windows(options, root, eda_runner.configuration(root)) != 0
+    with ExitStack() as cleanup:
+        assert eda_runner.regress_cocotb_windows(options, root, eda_runner.configuration(root), cleanup) != 0
     record, = records(root)
     assert record["verdict"] == "FAIL"
     report_path, = Path(record["outdir"]).glob("results_*.json")
@@ -202,6 +204,7 @@ def test_native_cocotb_experiment_ownership(project, monkeypatch):
     monkeypatch.setenv("RAT_TEST_FAIL_SEED", "2")
     failed = invoke(project)
     assert failed.returncode != 0, failed.stdout + failed.stderr
+    assert (root / ".rat/state/verify-evidence.json").is_file(), failed.stdout + failed.stderr
     record, = records(root)
     assert record["verdict"] == "FAIL" and record["failed_seeds"] == ["2"]
     assert record["experiment_id"] == "trial-1"

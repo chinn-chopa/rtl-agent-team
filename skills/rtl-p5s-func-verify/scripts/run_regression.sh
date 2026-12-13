@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 # Multi-Seed Regression Runner
 # Usage:
 #   bash run_regression.sh [--seeds "1 42 123 1337 65536"] [--sim icarus|verilator]
@@ -252,8 +252,8 @@ native_windows_regression() {
     echo "ERROR: native Windows regression requires --native-filelist, --top, --test-module and --no-coverage; Makefile execution is not supported" >&2
     return 2
   fi
-  if [[ "$MODE" != local || ( -n "$PARALLEL" && "$PARALLEL" != 1 ) || -n "${RAT_EXPERIMENT_ID:-}${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" ]]; then
-    echo "ERROR: native Windows regression supports sequential local execution only, without context or experiments" >&2
+  if [[ "$MODE" != local || ( -n "$PARALLEL" && "$PARALLEL" != 1 ) || -n "${RAT_CONTEXT_TOOL:-}${RAT_REMOTE_ACTIVE:-}" ]]; then
+    echo "ERROR: native Windows regression supports sequential local execution only, without context" >&2
     return 2
   fi
   cd "$PROJECT_ROOT"
