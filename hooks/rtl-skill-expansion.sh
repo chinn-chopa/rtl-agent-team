@@ -57,9 +57,12 @@ except (OSError, ValueError, TypeError, AttributeError) as exc:
   CLAUDE_PLUGIN_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
   export RAT_PROJECT_ROOT CLAUDE_PLUGIN_ROOT
   . "$SCRIPT_DIR/lib/rat-dir-util.sh"
-  RAT_DIR=$(rat_project_dir "$RAT_PROJECT_ROOT") || _native_refuse "initialize the project first"
+  CWD="$RAT_PROJECT_ROOT"
+  RAT_DIR=$(rat_project_dir "$CWD") || _native_refuse "initialize the project first"
   [ -n "$RAT_DIR" ] || _native_refuse "initialize the project first"
-  if [ ! -f "$RAT_PROJECT_ROOT/.claude/rules/rtl-coding-conventions.md" ] &&
+  CWD=$(dirname "$RAT_DIR")
+  RAT_PROJECT_ROOT="$CWD"
+  if [ ! -f "$CWD/.claude/rules/rtl-coding-conventions.md" ] &&
      [ ! -f "$HOME/.claude/rules/rtl-coding-conventions.md" ]; then
     _native_refuse "project setup is incomplete"
   fi
