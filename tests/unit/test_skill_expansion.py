@@ -1,6 +1,8 @@
 """Direct slash commands must obey the same prerequisites and completion state."""
 
 import json
+import os
+import subprocess
 
 import pytest
 
@@ -115,3 +117,73 @@ def test_tool_preflight_preserves_phase_until_the_skill_succeeds(tmp_project, ex
     assert not prior.exists()
     assert (state / "p4-state.json").exists()
     assert result["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
+
+
+@pytest.mark.parametrize("event", [
+    {"hook_event_name": "UserPromptSubmit", "skill": "rtl-agent-team:rtl-p4-rapid-impl",
+     "prompt": "$rtl-agent-team:rtl-p4-rapid-impl"},
+    {"hook_event_name": "PostToolUse", "tool_name": "Bash",
+     "tool_input": {"skill": "rtl-agent-team:rtl-p4-rapid-impl"}},
+    {"hook_event_name": "PostToolUseFailure", "tool_name": "Skill",
+     "tool_input": {"skill": "rtl-agent-team:rtl-p4-rapid-impl"}},
+])
+def test_unrelated_or_failed_events_cannot_activate_skill(tmp_project, expansion_env, event):
+    state = tmp_project / ".rat/state"
+    (state / "compliance-report.json").write_text('{"verdict":"PASS","phase":"previous"}')
+    before = {p.name: p.read_bytes() for p in state.iterdir()}
+    payload = {"cwd": str(tmp_project), "session_id": "unrelated-fixture", **event}
+    for hook in ("rtl-phase-state-bootstrap.sh", "rtl-skill-activation.sh"):
+        result = run_hook(HOOKS_DIR / hook, payload, env=expansion_env)
+        assert result == {"continue": True}, (hook, result)
+        assert {p.name: p.read_bytes() for p in state.iterdir()} == before, hook
+
+
+def native_entry(project, skill):
+    """Explicit command from a running skill; not a fabricated host hook."""
+    marker = project / ".claude/rules/rtl-coding-conventions.md"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("# project conventions\n")
+    env = {
+        **os.environ,
+        "HOME": str(project / "home"),
+        "CLAUDE_PLUGIN_ROOT": str(REPO_ROOT),
+        "RAT_PROJECT_ROOT": str(project),
+        "CODEX_THREAD_ID": "00000000-0000-4000-8000-000000000001",
+    }
+    return subprocess.run(
+        ["sh", str(HOOKS_DIR / "rtl-skill-expansion.sh"), "--native-entry", skill],
+        cwd=project, env=env, input="", text=True, capture_output=True, timeout=30,
+    )
+
+
+def test_explicit_native_phase_entry_reuses_bootstrap_and_completion(tmp_project):
+    state = tmp_project / ".rat/state"
+    prior = state / "compliance-report.json"
+    prior.write_text('{"verdict":"PASS","phase":"previous"}')
+    result = native_entry(tmp_project, "rtl-agent-team:rtl-p4-rapid-impl")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (state / "skill-active.json").is_file(), "explicit phase entry did not start completion tracking"
+    assert json.loads((state / "skill-active.json").read_text())["skill"] == "rtl-p4-rapid-impl"
+    assert json.loads((state / "compliance-state.json").read_text())["phase"] == "rtl-p4-rapid-impl"
+    assert (state / "p4-state.json").is_file()
+    manifest = json.loads((state / "spawn-context.json").read_text())
+    assert manifest["pipeline"]["current_phase"] == 4
+    assert manifest["pipeline"]["skill_invoked"] == "rtl-p4-rapid-impl"
+    assert not prior.exists()
+
+
+@pytest.mark.parametrize("skill", [
+    "rtl-agent-team:rtl-p5b-silicon-validation",
+    "other-plugin:rtl-p4-rapid-impl",
+    "rtl-agent-team:nonexistent-fixture-skill",
+])
+def test_explicit_native_phase_entry_refusal_preserves_state(tmp_project, skill):
+    state = tmp_project / ".rat/state"
+    (state / "compliance-state.json").write_text('{"phase":"previous"}')
+    (state / "compliance-report.json").write_text('{"verdict":"PASS"}')
+    before = {p.name: p.read_bytes() for p in state.iterdir()}
+    result = native_entry(tmp_project, skill)
+    assert result.returncode != 0, result.stdout + result.stderr
+    if skill.endswith("rtl-p5b-silicon-validation"):
+        assert "P5A" in result.stdout + result.stderr
+    assert {p.name: p.read_bytes() for p in state.iterdir()} == before
