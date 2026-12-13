@@ -475,6 +475,28 @@ class TestAuditSubagentHook:
         assert "ts" in line
         assert "raw_input" in line
 
+    @pytest.mark.parametrize("busy", ["storage", "diagnostic"])
+    def test_diagnostic_respects_locks(self, tmp_project, busy):
+        audit = tmp_project / ".rat" / "audit"
+        session = audit / "subagent-test"
+        session.mkdir(parents=True)
+        diag = session / "subagent-debug.jsonl"
+        lock = audit / ".storage.lock" if busy == "storage" else session / "subagent-debug.jsonl.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        run_hook(self.HOOK, {"cwd": str(tmp_project), "session_id": "subagent-test"})
+        assert not diag.exists()
+        assert lock.is_dir()
+
+    def test_diagnostic_refuses_hardlinked_target(self, tmp_project):
+        session = tmp_project / ".rat" / "audit" / "subagent-test"
+        session.mkdir(parents=True)
+        target = tmp_project / "outside.txt"
+        target.write_text("unchanged")
+        os.link(target, session / "subagent-debug.jsonl")
+        run_hook(self.HOOK, {"cwd": str(tmp_project), "session_id": "subagent-test"})
+        assert target.read_text() == "unchanged"
+
     def test_skips_without_audit_dir(self, tmp_path):
         """No audit dir → no-op (no crash)."""
         run_hook(self.HOOK, {"cwd": str(tmp_path)})
