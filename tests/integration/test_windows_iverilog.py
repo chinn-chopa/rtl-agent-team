@@ -345,6 +345,10 @@ def test_native_abrupt_owner_exit_preserves_uncertain_experiment(project, monkey
         cleaned = clean_native(root, "--experiment", "aborted")
         assert cleaned.returncode != 0, cleaned.stdout + cleaned.stderr
         assert ready[0].is_file()
+        recovery = recover_native(root, "aborted")
+        assert recovery.returncode != 0, recovery.stdout + recovery.stderr
+        assert "process-tree drain not confirmed" in recovery.stderr
+        assert ready[0].is_file()
         assert not (root / ".rat/state/verify-evidence.json").exists()
         # A distinct ID remains usable; a quarantined experiment must not block the project.
         monkeypatch.setenv("RAT_EXPERIMENT_ID", "independent")
@@ -387,4 +391,75 @@ def test_native_drained_receipt_does_not_authorize_replaced_namespace(
     assert result.returncode != 0, result.stdout + result.stderr
     assert sentinel.read_text() == "must not be removed or adopted"
     assert list(experiment.iterdir()) == [sentinel]
+    assert len(records(root)) == 1
+
+
+def recover_native(root, name):
+    return subprocess.run([sys.executable, str(REPO_ROOT / "scripts/eda_runner.py"),
+                           "recover", "--root", str(root), "--experiment", name],
+                          cwd=root, capture_output=True, text=True, timeout=30)
+
+
+def test_native_recovery_of_stranded_active_receipt(project, monkeypatch):
+    """Synthetic checkpoint interruption, with real EDA and kernel lock."""
+    from scripts.rat_file_lock import locked_file
+
+    root, _, _, _ = project
+    bench(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "stranded")
+    result = invoke(project)
+    assert result.returncode == 0, result.stdout + result.stderr
+    experiment = root / "experiment/stranded"
+    lock = root / "experiment/.rat-locks/stranded.lock"
+    state_path = lock.with_suffix(".state.json")
+    original_lock = lock.stat()
+    evidence_path = root / ".rat/state/verify-evidence.json"
+    evidence = evidence_path.read_bytes()
+    receipt = json.loads(state_path.read_text())
+    assert receipt["state"] == "drained"
+    # Model interruption after a confirmed Job Object drain, before final
+    # adapter publication. Do not simulate a new process or reboot here.
+    receipt["state"] = "active"
+    with locked_file(lock, blocking=False):
+        state_path.write_text(json.dumps(receipt))
+        denied = recover_native(root, "STRANDED")
+        assert denied.returncode != 0, denied.stdout + denied.stderr
+        assert json.loads(state_path.read_text()) == receipt
+    denied = invoke(project)
+    assert denied.returncode != 0, denied.stdout + denied.stderr
+    assert evidence_path.read_bytes() == evidence
+    recovery = recover_native(root, "stranded")
+    assert recovery.returncode == 0, recovery.stdout + recovery.stderr
+    recovered = json.loads(state_path.read_text())
+    assert recovered["state"] == "drained"
+    assert recovered["generation"] == receipt["generation"]
+    assert os.path.samestat(original_lock, lock.stat())
+    assert experiment.is_dir()
+    assert evidence_path.read_bytes() == evidence
+    assert recover_native(root, "stranded").returncode == 0
+    rerun = invoke(project)
+    assert rerun.returncode == 0, rerun.stdout + rerun.stderr
+    assert len(records(root)) == 2
+
+
+def test_native_recovery_rejects_replaced_directory(project, monkeypatch):
+    root, _, _, _ = project
+    bench(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "stranded")
+    result = invoke(project)
+    assert result.returncode == 0, result.stdout + result.stderr
+    experiment = root / "experiment/stranded"
+    state_path = root / "experiment/.rat-locks/stranded.state.json"
+    receipt = json.loads(state_path.read_text())
+    receipt["state"] = "active"
+    state_path.write_text(json.dumps(receipt))
+    original = state_path.read_bytes()
+    experiment.rename(root / "preserved original")
+    experiment.mkdir()
+    sentinel = experiment / "unowned-data.txt"
+    sentinel.write_text("must not be adopted")
+    recovery = recover_native(root, "stranded")
+    assert recovery.returncode != 0, recovery.stdout + recovery.stderr
+    assert state_path.read_bytes() == original
+    assert sentinel.read_text() == "must not be adopted"
     assert len(records(root)) == 1
