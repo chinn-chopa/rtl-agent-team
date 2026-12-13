@@ -2,14 +2,8 @@
 
 ## UVM Naming Conventions
 
-UVM environment code MUST follow the project coding conventions (CLAUDE.md):
-- DUT port connections in driver/monitor: `i_` prefix for inputs, `o_` prefix for outputs
-- Clock: `clk` (single domain) or `{domain}_clk` (multiple domains, e.g., `sys_clk`) — NOT `clk_i`
-- Reset: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`) — NOT `rst_ni`
-- DUT instance in top-level wrapper: `u_dut` with `u_` prefix
-- UVM class member handles: `m_` prefix (e.g., `m_agent`, `m_scoreboard`, `m_driver`, `m_monitor`)
-- Use `logic` in all SV declarations (NOT `reg`/`wire`)
-- Interface signal names must match RTL ports exactly (e.g., `i_data`, `o_valid`)
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+UVM component names and legal signal declarations follow project conventions; RAT defaults include `u_dut`, `m_agent`, `m_scoreboard` and `logic`. Interface signal names match actual DUT ports exactly.
 
 ## Coverage Targets (Enforced by the Coverage Analysis Gate)
 
@@ -91,12 +85,12 @@ bash {plugin_root}/skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh --sim
 - No commercial simulator found → HALT immediately, report which simulators are supported
 - UVM compilation errors → report exact errors to user, do not attempt workarounds
 - Scoreboard mismatch → capture waveform, invoke waveform-analyzer for root cause
-- UVM env uses wrong naming convention → testbench-dev must rewrite before compilation
+- UVM env references undeclared DUT signals or violates approved project style → correct affected testbench references; do not rename DUT for RAT defaults
 
 ## Final Checklist
 
 - [ ] Commercial simulator availability verified via Bash CLI before any work
-- [ ] UVM environment uses correct naming (`i_`/`o_` prefix, `sys_clk`/`sys_rst_n`, `m_` UVM member prefix, `u_` RTL instance prefix)
+- [ ] UVM environment follows approved project style and actual DUT interface names
 - [ ] UVM environment compiles without errors
 - [ ] All tests run to completion (no crashes)
 - [ ] sim/uvm/regression/regression_{module}_*.json written
@@ -106,11 +100,11 @@ bash {plugin_root}/skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh --sim
 
 ## UVM Component Naming and Simulator-Specific Flags
 
-UVM component naming conventions (aligned with project style):
+UVM component naming examples (RAT defaults only if project style absent):
 - Agent member handles: `m_agent`, `m_axi_agent`, `m_apb_agent` (m_ prefix for UVM class members)
 - Driver/monitor inside agent: `m_driver`, `m_monitor` (m_ prefix for UVM class members)
 - DUT wrapper instance: `u_dut` (u_ prefix for RTL instances only)
-- All SV code uses `logic` (never `reg`/`wire`)
+- RAT default prefers `logic`; use legal declarations required by the project.
 
 Simulator-specific coverage flags — **both compile and run must enable coverage**:
 
