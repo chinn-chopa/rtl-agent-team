@@ -1,5 +1,5 @@
 #!/bin/sh
-# RTL Audit Init: SessionStart hook
+# RTL Audit Init: SessionStart/SessionEnd hooks
 # Initializes audit session directory for trace logging.
 # Separate from rtl-orchestrator-inject.sh to maintain single responsibility.
 
@@ -10,6 +10,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$SCRIPT_DIR/lib/rat-dir-util.sh"
 . "$SCRIPT_DIR/lib/audit-util.sh"
 jsonu_detect_parser
+AUDIT_EVENT=$(jsonu_get_root_string "$INPUT" hook_event_name)
 
 CWD=$(jsonu_get_root_string "$INPUT" "cwd")
 [ -z "$CWD" ] && CWD="$(pwd)"
@@ -18,11 +19,24 @@ CWD=$(jsonu_get_root_string "$INPUT" "cwd")
 # Generic directories like rtl/ or docs/ are not RAT markers — they only become
 # meaningful once a rtl-agent-team skill has been invoked at least once.
 if ! rat_is_project "$CWD"; then
+  if [ "$AUDIT_EVENT" = SessionEnd ]; then
+    printf '{"continue":true}'
+    exit 0
+  fi
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart"}}'
   exit 0
 fi
 RAT_DIR=$(rat_project_dir "$CWD")
 CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd into a subdirectory
+
+if [ "$AUDIT_EVENT" = SessionEnd ]; then
+  END_SESSION=$(jsonu_get_root_string "$INPUT" session_id)
+  if [ -n "$END_SESSION" ]; then
+    audit_end_session "$CWD" "$END_SESSION" >/dev/null || true
+  fi
+  printf '{"continue":true}'
+  exit 0
+fi
 
 # Initialize session and prune old sessions
 if audit_init_session "$CWD"; then

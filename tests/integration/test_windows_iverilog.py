@@ -931,3 +931,45 @@ def test_native_windows_spawn_manifest_owner_and_trace_isolation(project):
             "session_start", "spawn_start", "spawn_complete",
         ]
     assert not (root / ".rat/phase-entry.lock").exists()
+
+
+@pytest.mark.parametrize("alias", ["hardlink", "junction"])
+def test_native_windows_audit_rejects_physical_alias(project, alias):
+    root, _, _, _ = project
+    owner = "00000000-0000-4000-8000-000000000001"
+    other = "00000000-0000-4000-8000-000000000002"
+    for sid in (owner, other):
+        native_hook(project, "rtl-audit-init.sh", {
+            "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+            "source": "startup", "transcript_path": None, "permission_mode": "default",
+        })
+    call = {**native_spawn_payload(root, "hardlink-call", "rtl-agent-team:rtl-coder"),
+            "hook_event_name": "PreToolUse", "session_id": owner}
+    assert native_hook(project, "rtl-spawn-context.sh", call) == {"continue": True}
+    audit = root / ".rat/audit"
+    original = audit / owner / "trace.jsonl"
+    foreign = audit / other
+    before = original.read_bytes()
+    if alias == "hardlink":
+        (foreign / "trace.jsonl").unlink()
+        os.link(original, foreign / "trace.jsonl")
+    else:
+        import shutil
+        shutil.rmtree(foreign)
+        result = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(foreign), str(original.parent)],
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode == 0, result.stdout + result.stderr
+    response = {**call, "hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    try:
+        result = native_hook(project, "rtl-audit-spawn-complete.sh", {**response, "session_id": other})
+        assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+        assert original.read_bytes() == before
+    finally:
+        if alias == "hardlink":
+            (foreign / "trace.jsonl").unlink()
+        else:
+            os.rmdir(foreign)
+    result = native_hook(project, "rtl-audit-spawn-complete.sh", response)
+    assert "SPAWN OK" in result["hookSpecificOutput"]["additionalContext"]

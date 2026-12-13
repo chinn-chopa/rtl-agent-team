@@ -84,10 +84,14 @@ must not replace the top-level phase manifest. A mapped orchestrator spawn
 must match the active owner and skill, and obtain its native start receipt
 before refreshing the manifest.
 
-All audit trace appends use the strict trace lock. A busy trace refuses the
-append rather than claiming success or appending without a lock; legacy
-audit records may therefore be missing under contention. Retry through the
-normal supported lifecycle only after resolving the cause.
+All audit trace appends use the strict trace lock and an outer storage lock
+shared by session initialization, prompt capture and retention. A busy trace
+refuses the append rather than claiming success or appending without a lock;
+legacy audit records may therefore be missing under contention. SessionStart
+protects the open session; a real SessionEnd records termination. Retention
+defers if activity is unknown, the session is owned or locked, or native
+spawn correlation is unresolved. Retry through the normal supported lifecycle
+only after resolving the cause.
 
 If a hook was interrupted, first stop the affected sessions and workers and
 verify the lock holder and all possible writers have ceased. Preserve the

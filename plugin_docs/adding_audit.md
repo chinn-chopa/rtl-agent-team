@@ -61,8 +61,15 @@ Agents annotate key decision moments with structured tags:
 ### Session Management
 
 - Sessions identified by `CLAUDE_CODE_SESSION_ID` (Claude Code exports it to command hooks), else the cached `session-id.txt`, else a timestamp+PID fallback
-- Maximum 10 sessions retained, 50MB total limit
-- Automatic pruning on SessionStart
+- Soft retention targets: 10 sessions and 50MB total. SessionStart may prune only
+  explicitly ended, unowned, unlocked sessions with no unresolved native spawn.
+  SessionEnd records termination and retires the open receipt. An interrupted,
+  unknown or resumed session remains protected; limits may be exceeded.
+- All audit storage writes and retention share the strict storage lock, and
+  trace appends also require the strict trace lock. Existing managed targets
+  must be regular single-link files or plain directories, without reparse
+  points. If Python, the lock or physical checks are unavailable, defer the
+  audit operation rather than bypassing coordination.
 
 ## Design Decisions
 
