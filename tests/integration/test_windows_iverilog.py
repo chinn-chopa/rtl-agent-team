@@ -358,3 +358,33 @@ def test_native_abrupt_owner_exit_preserves_uncertain_experiment(project, monkey
         for marker in ready:
             if marker.parent.is_dir():
                 (marker.parent / "release").touch()
+
+
+@pytest.mark.parametrize("removed_first", [False, True])
+@pytest.mark.parametrize("operation", ["clean", "run"])
+def test_native_drained_receipt_does_not_authorize_replaced_namespace(
+        project, monkeypatch, removed_first, operation):
+    """A previous owner's drain receipt cannot authorize a different directory."""
+    root, _, _, _ = project
+    bench(root)
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "replaced")
+    first = invoke(project)
+    assert first.returncode == 0, first.stdout + first.stderr
+    experiment = root / "experiment/replaced"
+    if removed_first:
+        removed = clean_native(root, "--experiment", "replaced")
+        assert removed.returncode == 0, removed.stdout + removed.stderr
+        assert not experiment.exists()
+    else:
+        experiment.rename(root / "preserved original")
+    experiment.mkdir()
+    sentinel = experiment / "unowned-data.txt"
+    sentinel.write_text("must not be removed or adopted")
+    if operation == "clean":
+        result = clean_native(root, "--experiment", "replaced")
+    else:
+        result = invoke(project)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert sentinel.read_text() == "must not be removed or adopted"
+    assert list(experiment.iterdir()) == [sentinel]
+    assert len(records(root)) == 1
