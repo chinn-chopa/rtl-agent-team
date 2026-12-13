@@ -1705,6 +1705,19 @@ class TestSpecCascadeMarkerLifecycle:
         ctx = result.get("hookSpecificOutput", {}).get("additionalContext", "")
         assert "SPEC CASCADE RESOLVED" in ctx
 
+    def test_older_pass_report_cannot_clear_new_spec_change(self, tmp_project):
+        self._add_downstream(tmp_project)
+        report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
+        report.parent.mkdir(parents=True)
+        report.write_text("# Cross-Phase Contract Validation\n- Verdict: PASS\n")
+        os.utime(report, (1000000, 1000000))
+        self._doc_edit(tmp_project)
+        marker = tmp_project / ".rat/state/spec-cascade-stale-p3"
+        assert marker.exists()
+        result = run_hook(self.HOOK, {"cwd": str(tmp_project), "file_path": str(report)})
+        assert marker.exists(), "an old PASS must not resolve a newer specification change"
+        assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+
     def test_marker_kept_on_validator_fail_report(self, tmp_project):
         """FAIL verdict keeps markers even when table rows contain PASS cells."""
         state_dir = tmp_project / ".rat" / "state"

@@ -552,3 +552,63 @@ def test_codex_patch_marks_phase_document_stale_without_hdl_edit(project):
     assert "SPEC CASCADE" in result["hookSpecificOutput"]["additionalContext"]
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert not track.exists()
+
+
+def test_codex_validation_report_requires_fresh_measured_change(project):
+    """Report payloads model a validator result; this is not semantic validation."""
+    root, _, _, _ = project
+    bench(root)
+    report = root / "reviews/cross-phase-contract-validation.md"
+    report.parent.mkdir()
+    report.write_text("# Cross-Phase Contract Validation\n- Verdict: PASS\n")
+    os.utime(report, (1000000, 1000000))
+    doc = root / "docs/phase-3-uarch/port contract.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("data_o: 8 bits\n")
+    native_patch_event(project, "validation-spec",
+                       "*** Begin Patch\n*** Update File: docs/phase-3-uarch/port contract.md\n@@\n-data_o: 8 bits\n+data_o: 9 bits\n*** End Patch\n",
+                       lambda: doc.write_text("data_o: 9 bits\n"))
+    marker = root / ".rat/state/spec-cascade-stale-p3"
+    assert marker.is_file()
+    rel = "reviews/cross-phase-contract-validation.md"
+    patch = ("*** Begin Patch\n*** Update File: " + rel +
+             "\n@@\n-- Verdict: PASS\n+- Verdict: PASS\n*** End Patch\n")
+    native_patch_event(project, "validation-noop", patch, lambda: None)
+    assert marker.is_file(), "unchanged old PASS must not clear staleness"
+    # Backdate marker in the fixture to avoid relying on the filesystem's
+    # timestamp resolution or wall-clock sleeps in the freshness comparison.
+    os.utime(marker, (1000001, 1000001))
+    failed = "# Cross-Phase Contract Validation\n- Verdict: FAIL\n"
+    native_patch_event(project, "validation-fail",
+                       patch.replace("+- Verdict: PASS", "+- Verdict: FAIL"),
+                       lambda: report.write_text(failed))
+    assert marker.is_file(), "FAIL must preserve staleness"
+    good = "# Cross-Phase Contract Validation\n- Verdict: PASS\n- Evidence: revised contract\n"
+    repaired = patch.replace("-- Verdict: PASS", "-- Verdict: FAIL").replace(
+        "+- Verdict: PASS", "+- Verdict: PASS\n+- Evidence: revised contract")
+    result = native_patch_event(project, "validation-pass", repaired, lambda: report.write_text(good))
+    assert not marker.exists(), result
+    assert "SPEC CASCADE RESOLVED" in result["hookSpecificOutput"]["additionalContext"]
+
+
+def test_codex_mixed_spec_and_report_patch_does_not_resolve_staleness(project):
+    root, _, _, _ = project
+    bench(root)
+    doc = root / "docs/phase-3-uarch/port contract.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("data_o: 8 bits\n")
+    report = root / "reviews/cross-phase-contract-validation.md"
+    report.parent.mkdir()
+    report.write_text("- Verdict: FAIL\n")
+    patch = ("*** Begin Patch\n*** Update File: docs/phase-3-uarch/port contract.md\n@@\n"
+             "-data_o: 8 bits\n+data_o: 9 bits\n"
+             "*** Update File: reviews/cross-phase-contract-validation.md\n@@\n"
+             "-- Verdict: FAIL\n+- Verdict: PASS\n*** End Patch\n")
+
+    def change():
+        doc.write_text("data_o: 9 bits\n")
+        report.write_text("- Verdict: PASS\n")
+
+    result = native_patch_event(project, "validation-mixed", patch, change)
+    assert (root / ".rat/state/spec-cascade-stale-p3").is_file(), result
+    assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")

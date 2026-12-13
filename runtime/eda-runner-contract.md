@@ -465,9 +465,12 @@ JUnit and selected synthetic fixture logs/receipts when available, with
 run/attempt/source-specific names. Icarus is still installed from the rolling
 MSYS2 repository; recording its version is not an immutable toolchain pin.
 
-The ci-gate job requires success from all mandatory job groups. Only the
-existing conditional runtime-contracts skip on an ordinary branch push is
-permitted; PR, tag and manual runs require it. This is a workflow gate, not a
+The ci-gate job requires success from all mandatory job groups. Runtime-contracts
+may skip on an ordinary branch push; macOS may skip only on a feature-branch
+push (not the repository default branch or adt/stable). PR, tag and manual
+runs require both. This avoids duplicate macOS allocations for feature
+pushes with an open PR, without accepting a macOS failure, cancellation
+or unexpected skip on a required event. This is a workflow gate, not a
 change to repository branch-protection settings. A cancelled workflow is
 not qualification. Native EDA tests execute synthetic projects, not a live
 Codex session.
