@@ -463,3 +463,92 @@ def test_native_recovery_rejects_replaced_directory(project, monkeypatch):
     assert state_path.read_bytes() == original
     assert sentinel.read_text() == "must not be adopted"
     assert len(records(root)) == 1
+
+
+def native_hook(project, name, payload):
+    """Call the original hook with native Windows paths and a fixture payload."""
+    root, bash, _, _ = project
+    result = subprocess.run(
+        [str(bash), str(REPO_ROOT / "hooks" / name)],
+        input=json.dumps(payload), cwd=root, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
+
+
+def native_patch_event(project, sequence, patch, change):
+    """Model Codex 0.175.0 hook delivery, not a live Codex session."""
+    root, _, _, _ = project
+    payload = {
+        "session_id": "native-hook-fixture",
+        "transcript_path": None,
+        "cwd": str(root),
+        "permission_mode": "default",
+        "tool_name": "apply_patch",
+        "tool_use_id": sequence,
+        "tool_input": {"command": patch},
+    }
+    native_hook(project, "rtl-edit-tracker.sh", {**payload, "hook_event_name": "PreToolUse"})
+    change()
+    return native_hook(project, "rtl-edit-tracker.sh",
+                       {**payload, "hook_event_name": "PostToolUse", "tool_response": "Success"})
+
+
+def native_stop(project):
+    root, _, _, _ = project
+    return native_hook(project, "rtl-verify-stop-gate.sh", {
+        "cwd": str(root), "session_id": "native-hook-fixture",
+        "hook_event_name": "Stop", "stop_hook_active": False,
+        "transcript_path": None, "permission_mode": "default",
+    })
+
+
+def test_codex_patch_tracks_native_hdl_and_stop_uses_real_evidence(project):
+    root, _, _, _ = project
+    track = root / ".rat/state/rtl-modified-files.txt"
+    source = bench(root)
+    track.unlink()
+    assert invoke(project).returncode == 0
+    assert native_stop(project).get("decision") != "block"
+    patch = ('*** Begin Patch\n*** Update File: rtl/tb.sv\n@@\n'
+             '-  $display("RAT_SIM_PASS");\n+  $fatal(1,"intentional mutation");\n*** End Patch\n')
+    native_patch_event(project, "patch-mutation", patch, lambda: bench(root, fail=True))
+    assert track.is_file(), "native apply_patch lost the HDL edit"
+    assert track.read_text().splitlines() == ["rtl/tb.sv"]
+    blocked = native_stop(project)
+    assert blocked.get("decision") == "block", blocked
+    assert "RTL Verify Gate" in blocked["reason"]
+    failure = invoke(project)
+    assert failure.returncode != 0, failure.stdout + failure.stderr
+    assert records(root)[-1]["verdict"] == "FAIL"
+    assert pending(root) == 1
+    repair = ('*** Begin Patch\n*** Update File: rtl/tb.sv\n@@\n'
+              '-  $fatal(1,"intentional mutation");\n+  $display("RAT_SIM_PASS");\n*** End Patch\n')
+    native_patch_event(project, "patch-repair", repair, lambda: bench(root))
+    result = invoke(project)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert records(root)[-1]["verdict"] == "PASS"
+    assert native_stop(project).get("decision") != "block"
+    assert not track.exists() or not track.read_text().strip()
+    assert source.is_file()
+
+
+def test_codex_patch_marks_phase_document_stale_without_hdl_edit(project):
+    root, _, _, _ = project
+    source = bench(root)
+    original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    track = root / ".rat/state/rtl-modified-files.txt"
+    track.unlink()
+    doc = root / "docs/phase-3-uarch/port contract.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("data_o: 8 bits\n")
+    patch = ("*** Begin Patch\n*** Update File: docs/phase-3-uarch/port contract.md\n@@\n"
+             "-data_o: 8 bits\n+data_o: 9 bits\n*** End Patch\n")
+    marker = root / ".rat/state/spec-cascade-stale-p3"
+    native_patch_event(project, "patch-doc-noop", patch, lambda: None)
+    assert not marker.exists()
+    result = native_patch_event(project, "patch-doc", patch, lambda: doc.write_text("data_o: 9 bits\n"))
+    assert marker.is_file(), result
+    assert "SPEC CASCADE" in result["hookSpecificOutput"]["additionalContext"]
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
+    assert not track.exists()
