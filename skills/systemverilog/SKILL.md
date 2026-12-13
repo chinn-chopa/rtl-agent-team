@@ -6,8 +6,31 @@ user-invocable: false
 
 ## Project conventions
 
-Use IEEE 1800-2009 for synthesizable RTL and IEEE 1800-2012 for verification.
-The project follows lowRISC style with these naming conventions:
+Resolve the target project root using the existing project-root convention. Read its
+approved interface/μArch contracts and applicable project instructions (AGENTS.md,
+CLAUDE.md, scoped rules and referenced coding standards). In root `rat_config.json`,
+optional `project.rtl_style` names an existing, readable UTF-8 project-relative style
+document (for example `docs/rtl-style.md`). Read that document when set. It is the
+explicit project selection for the standalone RAT checker; it does not replace
+project lint configuration or host instruction scoping. Do not guess rules from
+filenames or assume a generated RAT rule is an independent project standard.
+
+Approved interfaces (names, direction, width, semantics) are binding. Apply the
+project-owned style to new and modified code; resolve conflicts in approved
+rules with the owner before changing the affected interface or claiming style
+compliance. A missing setting is not permission to override an existing project
+standard: when using the standalone checker, register that standard first or
+report the RAT-only scan as not applicable. When no project rules exist, use the
+RAT defaults below. Do not rename existing interfaces to satisfy RAT defaults.
+Never change reset polarity, timing, protocol or behavior for style. Keep
+configured lint, compilation, simulation and all semantic/functional gates.
+
+Use IEEE 1800-2009 for synthesizable RTL and IEEE 1800-2012 for verification
+unless the project specifies a different supported language mode.
+
+### RAT defaults (only where no approved project convention applies)
+
+The RAT default follows lowRISC style with these naming conventions:
 
 - Prefix ports with `i_`, `o_` or `io_`. Clocks and active-low asynchronous resets use
   `clk` and `rst_n` or `{domain}_clk` and `{domain}_rst_n`.
@@ -38,7 +61,7 @@ available memory resources before changing the RTL.
 
 For a specified SRAM, read the project filelist and wrapper declaration before writing
 the instance. Reuse the matching module under its declared name and connect its actual
-parameters, clock, enable, address and data ports. Name the instance `u_mem_{purpose}`.
+parameters, clock, enable, address and data ports. Use the project instance naming convention (`u_mem_{purpose}` is the RAT default).
 A fresh `rat-init-project` installs these behavioral models in `rtl/common/`.
 
 | Access pattern | Starter module | Ports |

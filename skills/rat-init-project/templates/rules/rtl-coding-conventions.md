@@ -19,7 +19,10 @@ These rules apply only to RTL source code under `rtl/`. Verification code (UVM, 
 | **C (Ref Model)** | **C11** (`-std=c11`) | DPI-C priority. Functional model (no clock/reset). External memory abstraction required |
 | **C++ (BFM, SystemC)** | **C++17** (`-std=c++17`) | SystemC 3.0 TLM-2.0 BFM only. Not for ref model |
 
-## Core Overrides (Always Applied)
+## Project Priority and RAT Defaults
+
+Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required.
+Read the selected `project.rtl_style` document in root `rat_config.json` when set. These are RAT fallback conventions, not a second project standard.
 
 1. **Port prefix**: `i_`, `o_`, `io_` required (NOT suffix `_i`, `_o`). **Clock and reset are exceptions** (no prefix)
 2. **Clock**: `clk` (single) or `{domain}_clk` (multiple, e.g., `sys_clk`) — NOT `clk_i`
@@ -54,7 +57,7 @@ or unpacked aggregates used by the changed code.
   1. `import` / `typedef` / `localparam` / `enum`
   2. Signal declarations (`logic`)
   3. `assign` continuous assignments
-  4. Submodule instances (`u_` prefix)
+  4. Submodule instances (`u_` prefix by RAT default)
   5. `always_comb` / `always_ff` blocks
 - Reordering concurrent RTL statements has zero synthesis impact, but **declarations must precede usage**
 
@@ -62,7 +65,7 @@ or unpacked aggregates used by the changed code.
 
 Follow the P3 memory class, dimensions, concurrent port accesses, read latency, clocks and
 specified collision behavior. Use the project's matching wrapper in `rtl/common/` for a
-specified SRAM and name the instance `u_mem_{purpose}`. Recognized module names are
+specified SRAM and use the project's instance naming (`u_mem_{purpose}` by RAT default). Recognized module names are
 `spreg` or `sram_sp` (SP), `tpreg` or `sram_tp` (TP), and `dpreg` or `sram_dp` (DP).
 Instantiate the module declared in the project filelist using its actual ports and
 parameters. The bundled scaffolds all read in one cycle. For DC/Genus macro
@@ -73,7 +76,7 @@ selection and blackbox handling, see the `systemverilog` skill.
 Convention skills are loaded by writer agents via their `skills:` frontmatter
 (rtl-coder→systemverilog, bfm-dev→systemc,
 testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm);
-naming basics are also enforced by this rules file on .sv access.
+this rules file supplies RAT defaults on .sv access.
 
 | File Extension / Context | Phase | Convention Skill |
 |--------------------------|-------|------------------|

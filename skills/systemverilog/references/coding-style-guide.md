@@ -1,7 +1,9 @@
 # SystemVerilog RTL Design Guide
 
 Comprehensive coding style, verification, and tool usage guide for RTL development.
-Based on lowRISC SystemVerilog Coding Style with project-specific modifications.
+Based on lowRISC SystemVerilog Coding Style with RAT-specific defaults.
+
+Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required. The naming and stylistic examples below describe the RAT fallback.
 
 ---
 

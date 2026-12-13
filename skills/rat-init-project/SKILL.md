@@ -79,6 +79,11 @@ generator refreshes tool detection and config.mk while preserving user configura
 and usable explicit tool paths. `rat_config.json` holds tool preferences, trusted
 per-tool environment setup, technology libraries, coverage targets, and waivers.
 Report missing settings that affect the requested phase; do not fabricate them.
+Preserve approved RTL interfaces and existing project naming/style instructions.
+If the project has an approved RTL style document, optionally record its project-relative
+path in `project.rtl_style` in `rat_config.json` (see `systemverilog`). Do not
+create a competing style standard or auto-select a document by filename; do not
+replace user-owned rules or change global settings. RAT rules/templates are defaults.
 When the user named an SSH host or reusable site profile, use the site discovery
 and configuration flow in `/rtl-agent-team:rat-setup` before claiming tool readiness.
 Reuse known host facts; ask only for a choice that remains unresolved.
