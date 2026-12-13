@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.16
+# rat-version: 1.0.17
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -96,12 +96,15 @@ def execute(argv: list[str], root: Path, log: Path, timeout: float, stall: float
         from rat_windows_process import execute_windows
 
         started = time.monotonic()
+        # Validate both declared targets before truncating a log or
+        # invalidating an existing receipt. A hardlink is not a path alias
+        # that resolve() can detect.
+        receipt = log.with_suffix(log.suffix + ".result.json")
+        windows_plain_log_target(log)
+        windows_plain_log_target(receipt)
         log.parent.mkdir(parents=True, exist_ok=True)
         # A failed launch must not leave a previous successful result beside
-        # a truncated or replaced log. Keep the existing symlink refusal.
-        receipt = log.with_suffix(log.suffix + ".result.json")
-        if receipt.is_symlink():
-            raise ValueError(f"refusing symlink execution result: {receipt}")
+        # a truncated or replaced log.
         receipt.unlink(missing_ok=True)
         if experiment_state is not None:
             directory = root / "experiment" / os.environ["RAT_EXPERIMENT_ID"]
@@ -469,7 +472,11 @@ def run(args, root: Path, config: dict) -> int:
     stamp = uuid.uuid4().hex
     log = Path(args.log) if args.log else runtime_state_root(root) / "tool-runs" / (stamp + ".log")
     if os.name == "nt":
-        windows_unowned_output(root, log, base=Path.cwd())
+        cwd = Path.cwd()
+        windows_unowned_output(root, log, base=cwd)
+        # Keep the checked literal pathname so the final-component lstat
+        # in execute() still detects symlinks/reparse points.
+        log = cwd / log
     timeout = args.timeout if args.timeout is not None else float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS", settings.get("timeout_seconds", 1800)))
     stall = args.stall if args.stall is not None else float(settings.get("stall_seconds", 0))
     try:
@@ -621,6 +628,17 @@ def windows_unowned_output(root: Path, value, *, base: Path | None = None) -> Pa
             or resolved.is_relative_to(namespace.resolve())):
         raise ValueError(f"experiment output requires native experiment ownership: {value}")
     return resolved
+
+
+def windows_plain_log_target(path: Path) -> None:
+    """Reject existing aliased or nonregular managed log and receipt targets."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & 0x400):
+        raise ValueError(f"refusing nonregular, linked or reparse-point execution output: {path}")
 
 
 def windows_plain_directory(root: Path, path: Path) -> None:
@@ -1647,9 +1665,10 @@ def windows_iverilog_flags(details: dict) -> list[str]:
     """Translate the existing resolved filelist metadata, without shell parsing."""
     result = []
     items = iter(details["filelist_args"])
+    incdir_groups = iter(details["incdir_groups"])
     for item in items:
         if item.startswith("+incdir+"):
-            result.extend("-I" + Path(part).as_posix() for part in item[8:].split("+") if part)
+            result.extend("-I" + path.as_posix() for path in next(incdir_groups))
         elif item.startswith("+define+"):
             result.extend("-D" + part for part in item[8:].split("+") if part)
         elif item in ("-v", "-y"):
