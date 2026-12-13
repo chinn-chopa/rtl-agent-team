@@ -1690,6 +1690,8 @@ class TestSpecCascadeMarkerLifecycle:
         state_dir = tmp_project / ".rat" / "state"
         (state_dir / "spec-cascade-stale-p1").touch()
         (state_dir / "spec-cascade-stale-p3").touch()
+        for phase in (1, 3):
+            os.utime(state_dir / f"spec-cascade-stale-p{phase}", (1000000, 1000000))
         report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
         report.parent.mkdir(parents=True)
         report.write_text(
@@ -1716,6 +1718,21 @@ class TestSpecCascadeMarkerLifecycle:
         assert marker.exists()
         result = run_hook(self.HOOK, {"cwd": str(tmp_project), "file_path": str(report)})
         assert marker.exists(), "an old PASS must not resolve a newer specification change"
+        assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+    def test_pass_report_must_be_newer_than_every_marker(self, tmp_project):
+        state = tmp_project / ".rat/state"
+        first, last = [state / f"spec-cascade-stale-p{phase}" for phase in (1, 3)]
+        first.touch()
+        last.touch()
+        os.utime(first, (1000000, 1000000))
+        os.utime(last, (1000002, 1000002))
+        report = tmp_project / "reviews/cross-phase-contract-validation.md"
+        report.parent.mkdir()
+        report.write_text("- Verdict: PASS\n")
+        os.utime(report, (1000002, 1000002))
+        result = run_hook(self.HOOK, {"cwd": str(tmp_project), "file_path": str(report)})
+        assert first.exists() and last.exists(), "an equal/newer marker must preserve the whole cascade"
         assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
 
     def test_marker_kept_on_validator_fail_report(self, tmp_project):
@@ -1788,6 +1805,7 @@ class TestSpecCascadeMarkerLifecycle:
         driver_cwd.mkdir()
         state_dir = tmp_project / ".rat" / "state"
         (state_dir / "spec-cascade-stale-p3").touch()
+        os.utime(state_dir / "spec-cascade-stale-p3", (1000000, 1000000))
         report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
         report.parent.mkdir(parents=True)
         report.write_text("- Verdict: PASS\n")

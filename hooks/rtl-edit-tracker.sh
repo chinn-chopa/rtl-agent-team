@@ -211,6 +211,13 @@ _phase_document_change() {
     printf '%s' "$_CASCADE_WARN"
 }
 
+# A single resolver serves legacy file_path delivery and measured report writes.
+_CPV_REL="reviews/cross-phase-contract-validation.md"
+_resolve_phase_validation() {
+  _CPV_PY=$(rat_select_python 2>/dev/null) || return 1
+  "$_CPV_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$RAT_DIR/state" --resolve-validation
+}
+
 # --- End shared helpers ---
 
 # Extract file_path from tool input
@@ -231,31 +238,41 @@ if [ "$HOOK_EVENT" = PreToolUse ]; then
   emit_post_continue
 fi
 
+VALIDATION_MEASURED=false
 if [ -n "$TOOL_USE_ID" ]; then
   if CHANGED_FILES=$(measure_changes); then
     if [ -n "$CHANGED_FILES" ]; then
-      _setup_tracking
-      HDL_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
-        _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
-        if ! _is_phase_document "$_changed_rel"; then
-          printf '%s\n' "$_changed"
-        fi
-      done)
-      if [ -n "$HDL_FILES" ]; then
-        PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
-          if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
+      if [ "$HOOK_EVENT" = PostToolUse ] && \
+         [ "$(printf '%s\n' "$CHANGED_FILES" | wc -l | tr -d ' ')" = 1 ] && \
+         [ "$(ratu_normalize_path "$CHANGED_FILES" "$SESSION_CWD" "$CWD")" = "$_CPV_REL" ]; then
+        # A report-only successful paired event may resolve staleness. Mixed
+        # edits cannot establish that the revised specification was validated.
+        VALIDATION_MEASURED=true
+        FILE_PATH="$CWD/$_CPV_REL"
+      else
+        _setup_tracking
+        HDL_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+          _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+          if ! _is_phase_document "$_changed_rel" && [ "$_changed_rel" != "$_CPV_REL" ]; then
+            printf '%s\n' "$_changed"
+          fi
         done)
-        [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
-        _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
-      fi
-      DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
-        _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
-        if _is_phase_document "$_changed_rel"; then
-          _message=$(_phase_document_change "$_changed_rel")
-          [ -z "$_message" ] || printf '%s\n' "$_message"
+        if [ -n "$HDL_FILES" ]; then
+          PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
+            if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
+          done)
+          [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
+          _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
         fi
-      done)
-      emit_post_context "$DOC_MESSAGES"
+        DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+          _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+          if _is_phase_document "$_changed_rel"; then
+            _message=$(_phase_document_change "$_changed_rel")
+            [ -z "$_message" ] || printf '%s\n' "$_message"
+          fi
+        done)
+        emit_post_context "$DOC_MESSAGES"
+      fi
     fi
     # HDL no-op or excluded output. Non-HDL edits still run the artifact hooks below.
     case "$FILE_PATH" in *.sv|*.svh|*.v|*.vh) emit_post_continue ;; esac
@@ -311,36 +328,14 @@ case "$FILE_PATH" in
     emit_post_context "$(_phase_document_change "$FILE_PATH")"
     ;;
   docs/*|*/docs/*|reviews/*|*/reviews/*)
-    # Spec cascade auto-resolution: when the cross-phase-contract-validator
-    # report is written with a PASS verdict, clear spec-cascade-stale-p*
-    # markers (hook-side enforcement — not dependent on LLM compliance).
-    # FAIL wins over PASS (fail-safe): a report containing a FAIL verdict
-    # anywhere never clears markers.
-    _CPV_RESOLVED=false
-    case "$FILE_PATH" in
-      reviews/cross-phase-contract-validation.md|*/reviews/cross-phase-contract-validation.md)
-        _CPV_REPORT="$FILE_PATH"
-        case "$_CPV_REPORT" in
-          /*) : ;;
-          *) _CPV_REPORT="$CWD/$_CPV_REPORT" ;;
-        esac
-        _CPV_CANONICAL="${CWD%/}/reviews/cross-phase-contract-validation.md"
-        if [ "$_CPV_REPORT" = "$_CPV_CANONICAL" ] && \
-           [ ! -L "${CWD%/}/reviews" ] && \
-           [ ! -L "$_CPV_REPORT" ] && \
-           [ -f "$_CPV_REPORT" ] && \
-           [ -z "$(find "$_CPV_REPORT" -type f ! -links 1 -print -quit 2>/dev/null)" ] && \
-           ! grep -qE 'Verdict[^A-Za-z]*FAIL' "$_CPV_REPORT" 2>/dev/null && \
-           grep -qE 'Verdict[^A-Za-z]*PASS' "$_CPV_REPORT" 2>/dev/null; then
-          _setup_tracking
-          for _cpv_m in "$STATE_DIR"/spec-cascade-stale-p*; do
-            [ -e "$_cpv_m" ] || continue
-            rm -f "$_cpv_m"
-            _CPV_RESOLVED=true
-          done
-        fi
-        ;;
-    esac
+    # A paired report event must be measured, not a replay, no-op or a
+    # missing snapshot. Preserve the legacy unpaired write route with the
+    # same canonical-path and freshness checks.
+    _CPV_MESSAGE=""
+    if [ "$FILE_PATH" = "$_CPV_REL" ] && \
+       { [ "$VALIDATION_MEASURED" = true ] || [ -z "$TOOL_USE_ID" ]; }; then
+      _CPV_MESSAGE=$(_resolve_phase_validation) || _CPV_MESSAGE=""
+    fi
     # Non-phase docs/reviews: audit only
     _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
     if [ -f "$_AUDIT_LIB" ]; then
@@ -353,11 +348,7 @@ case "$FILE_PATH" in
           >/dev/null
       fi
     fi
-    if [ "$_CPV_RESOLVED" = "true" ]; then
-      printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[SPEC CASCADE RESOLVED] cross-phase contract validation PASS — spec-cascade-stale markers cleared."}}\n'
-      exit 0
-    fi
-    emit_post_continue
+    emit_post_context "$_CPV_MESSAGE"
     ;;
   *)
     # Not an RTL file, no action needed

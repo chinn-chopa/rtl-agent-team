@@ -578,6 +578,15 @@ def test_codex_validation_report_requires_fresh_measured_change(project):
     # Backdate marker in the fixture to avoid relying on the filesystem's
     # timestamp resolution or wall-clock sleeps in the freshness comparison.
     os.utime(marker, (1000001, 1000001))
+    # A new timestamp alone is not a measured write of validation evidence.
+    os.utime(report, (1000002, 1000002))
+    native_patch_event(project, "validation-fresh-noop", patch, lambda: None)
+    assert marker.is_file(), "touching an unchanged PASS must not resolve a paired edit"
+    payload = {"cwd": str(root), "session_id": "native-hook-fixture",
+               "tool_name": "Write", "tool_use_id": "validation-missing-pre",
+               "hook_event_name": "PostToolUse", "tool_input": {"file_path": str(report)}}
+    native_hook(project, "rtl-edit-tracker.sh", payload)
+    assert marker.is_file(), "a paired report event without its pre snapshot must not resolve"
     failed = "# Cross-Phase Contract Validation\n- Verdict: FAIL\n"
     native_patch_event(project, "validation-fail",
                        patch.replace("+- Verdict: PASS", "+- Verdict: FAIL"),

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import time
 
@@ -13,6 +14,7 @@ from verify_evidence import atomic_json, digest, source_digest
 
 
 EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
+VALIDATION_REPORT = Path("reviews/cross-phase-contract-validation.md")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure"}
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$")
 # formal/ holds properties checked by the formal flow; pnr/ holds generated netlists;
@@ -63,11 +65,17 @@ def candidates(root, tool, payload):
     else:
         raw_paths = [tool_input.get("file_path")]
     base = Path(payload.get("cwd") or root)
-    paths = {(base / raw).resolve() for raw in raw_paths if raw}
-    return [path for path in paths
-            if path.is_relative_to(root)
-            and (is_source(path.relative_to(root))
-                 or (tool == "apply_patch" and is_phase_document(path.relative_to(root))))] or None
+    named = [base / raw for raw in raw_paths if raw]
+    paths = {path.resolve() for path in named}
+    selected = [path for path in paths
+                if path.is_relative_to(root)
+                and (is_source(path.relative_to(root))
+                     or (tool == "apply_patch" and is_phase_document(path.relative_to(root))))]
+    # A linked or aliased report is not an explicit canonical report edit.
+    report = root / VALIDATION_REPORT
+    if any(Path(os.path.abspath(path)) == report and path.resolve() == report for path in named):
+        selected.append(report)
+    return selected or None
 
 
 def snapshot(paths, root, identity=False):
@@ -135,7 +143,7 @@ def main(root, state):
         old_raw, old_identity = (old, None) if isinstance(old, str) else old
         if old_raw == new[0]:
             continue
-        if is_phase_document(Path(name)):
+        if is_phase_document(Path(name)) or Path(name) == VALIDATION_REPORT:
             print(root / name)
             continue
         new_identity = source_digest(root / name)
@@ -150,8 +158,63 @@ def main(root, state):
     return 0
 
 
+def plain_stat(path, directory=False):
+    """Refuse linked, reparse-point or nonregular validation/state paths."""
+    info = path.lstat()
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    if reparse or (not stat.S_ISDIR(info.st_mode) if directory else
+                   not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+        raise ValueError(f"unsafe validation path: {path}")
+    return info
+
+
+def resolve_validation(root, state):
+    """Clear the documented phase markers only for a newer canonical PASS.
+
+    This checks report freshness and provenance of the write event, not the
+    engineering truth of the validator's findings. It assumes sequential
+    validation/edit events in a trusted local project.
+    """
+    report = root / VALIDATION_REPORT
+    plain_stat(report.parent, directory=True)
+    plain_stat(state.parent, directory=True)
+    plain_stat(state, directory=True)
+    info = plain_stat(report)
+    text = report.read_text(encoding="utf-8")
+    if (re.search(r"Verdict[^A-Za-z\r\n]*FAIL\b", text)
+            or not re.search(r"Verdict[^A-Za-z\r\n]*PASS\b", text)):
+        return 0
+    markers = []
+    for phase in (1, 2, 3):
+        marker = state / f"spec-cascade-stale-p{phase}"
+        try:
+            marker_info = plain_stat(marker)
+        except FileNotFoundError:
+            continue
+        if info.st_mtime_ns <= marker_info.st_mtime_ns:
+            return 0
+        markers.append((marker, marker_info))
+    if not markers:
+        return 0
+    # Recheck the observed identities and timestamps before any deletion.
+    def unchanged(path, observed):
+        current = plain_stat(path)
+        return (os.path.samestat(current, observed)
+                and current.st_mtime_ns == observed.st_mtime_ns
+                and current.st_size == observed.st_size)
+    if not unchanged(report, info) or not all(unchanged(path, observed) for path, observed in markers):
+        return 0
+    for marker, _ in markers:
+        marker.unlink()
+    print("[SPEC CASCADE RESOLVED] cross-phase contract validation PASS — spec-cascade-stale markers cleared.")
+    return 0
+
+
 if __name__ == "__main__":
     try:
-        sys.exit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2])))
+        root, state = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+        if sys.argv[3:] == ["--resolve-validation"]:
+            sys.exit(resolve_validation(root, state))
+        sys.exit(main(root, state))
     except (OSError, ValueError, TypeError, AttributeError):
         sys.exit(1)
