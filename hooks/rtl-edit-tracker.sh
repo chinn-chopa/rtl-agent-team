@@ -148,6 +148,14 @@ _prepare_gate_output() {
   P6_MSG=$(_check_p6_stale "$CWD" "$STATE_DIR")
 }
 
+# Keep case syntax outside command substitutions for the stock macOS Bash 3.2.
+_is_phase_document() {
+  case "$1" in
+    docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Shared phase-document cascade for legacy file_path events and measured patches.
 # Emits a plain warning (if any); the caller owns the single JSON envelope.
 _phase_document_change() {
@@ -229,10 +237,9 @@ if [ -n "$TOOL_USE_ID" ]; then
       _setup_tracking
       HDL_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
         _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
-        case "$_changed_rel" in
-          docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*) ;;
-          *) printf '%s\n' "$_changed" ;;
-        esac
+        if ! _is_phase_document "$_changed_rel"; then
+          printf '%s\n' "$_changed"
+        fi
       done)
       if [ -n "$HDL_FILES" ]; then
         PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
@@ -243,12 +250,10 @@ if [ -n "$TOOL_USE_ID" ]; then
       fi
       DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
         _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
-        case "$_changed_rel" in
-          docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*)
-            _message=$(_phase_document_change "$_changed_rel")
-            [ -z "$_message" ] || printf '%s\n' "$_message"
-            ;;
-        esac
+        if _is_phase_document "$_changed_rel"; then
+          _message=$(_phase_document_change "$_changed_rel")
+          [ -z "$_message" ] || printf '%s\n' "$_message"
+        fi
       done)
       emit_post_context "$DOC_MESSAGES"
     fi
