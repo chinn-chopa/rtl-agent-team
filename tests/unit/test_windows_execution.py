@@ -251,3 +251,23 @@ def test_unowned_run_cannot_use_experiment_lock_as_log(project):
     assert lock.read_bytes() == b"keep lock bytes"
     assert not (project / "executed").exists()
     assert not lock.with_suffix(".lock.result.json").exists()
+
+
+@pytest.mark.parametrize("linked_target", ["tool.log", "tool.log.result.json"])
+def test_unowned_run_refuses_hardlinked_experiment_log_or_receipt(project, linked_target):
+    owned = project / "experiment/trial-1/run.log"
+    owned.parent.mkdir(parents=True)
+    owned.write_bytes(b"keep owned experiment bytes")
+    log = project / "tool.log"
+    receipt_path = project / "tool.log.result.json"
+    target = project / linked_target
+    other = receipt_path if target == log else log
+    other.write_bytes(b"keep existing output bytes")
+    os.link(owned, target)
+    assert target.samefile(owned)
+    result = invoke(project, sys.executable, "-c", "from pathlib import Path; Path('executed').touch()")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert target.samefile(owned)
+    assert owned.read_bytes() == target.read_bytes() == b"keep owned experiment bytes"
+    assert other.read_bytes() == b"keep existing output bytes"
+    assert not (project / "executed").exists()

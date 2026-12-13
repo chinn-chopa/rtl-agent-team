@@ -118,6 +118,37 @@ def test_native_simulation_and_mutation(project):
     assert Path(first["log"]).is_file()
 
 
+@pytest.mark.parametrize("configured_include", [False, True])
+def test_include_path_with_plus_is_literal_and_bound(project, configured_include):
+    old_root = project[0]
+    root = old_root.with_name(old_root.name + "+tag")
+    old_root.rename(root)
+    project = (root, *project[1:])
+    header = root / "rtl/inc dir/defs.svh"
+    # This is the first unintended search directory if a resolved path is split
+    # at '+'. Its incompatible macro must never replace the declared include.
+    old_root.mkdir()
+    decoy = old_root / "defs.svh"
+    decoy.write_text(chr(96) + "define EXPECTED 7\n")
+    if configured_include:
+        filelist = root / "rtl/files.f"
+        filelist.write_text('-f "nested/child list.f"\n')
+        config_path = root / "rat_config.json"
+        config = json.loads(config_path.read_text())
+        config["verification"] = {"include_dirs": ["rtl/inc dir"]}
+        config_path.write_text(json.dumps(config))
+    bench(root)
+    result = invoke(project)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record, = records(root)
+    assert record["verdict"] == "PASS"
+    assert "-I" + header.parent.as_posix() in record["compile_argv"]
+    assert "-I" + old_root.as_posix() not in record["compile_argv"]
+    assert record["sources"][str(header.resolve())] == hashlib.sha256(header.read_bytes()).hexdigest()
+    assert str(decoy.resolve()) not in record["sources"]
+    assert pending(root) == 0
+
+
 def test_compile_only_and_invalid_hdl(project):
     root, _, _, _ = project
     source = bench(root)
