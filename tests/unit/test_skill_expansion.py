@@ -187,3 +187,13 @@ def test_explicit_native_phase_entry_refusal_preserves_state(tmp_project, skill)
     if skill.endswith("rtl-p5b-silicon-validation"):
         assert "P5A" in result.stdout + result.stderr
     assert {p.name: p.read_bytes() for p in state.iterdir()} == before
+
+def test_internal_explicit_entry_event_requires_command_route(tmp_project, expansion_env):
+    state = tmp_project / ".rat/state"
+    before = {p.name: p.read_bytes() for p in state.iterdir()}
+    payload = {"cwd": str(tmp_project), "session_id": "unrelated-fixture",
+               "hook_event_name": "RatExplicitSkillEntry",
+               "skill": "rtl-agent-team:rtl-p4-rapid-impl"}
+    for hook in ("rtl-skill-expansion.sh", "rtl-phase-state-bootstrap.sh", "rtl-skill-activation.sh"):
+        assert run_hook(HOOKS_DIR / hook, payload, env=expansion_env) == {"continue": True}
+        assert {p.name: p.read_bytes() for p in state.iterdir()} == before

@@ -22,7 +22,7 @@ RAT_DIR=$(rat_project_dir "$CWD")
 CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd into a subdirectory
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 
-SKILL_NAME=$(skillu_name "$INPUT")
+SKILL_NAME=$(skillu_name "$INPUT" "${1:-}")
 case "$SKILL_NAME" in
   rtl-agent-team:*)
     SHORT_NAME="${SKILL_NAME#rtl-agent-team:}"

@@ -20,7 +20,14 @@ skillu_name() {
         _SKU_NAME="rtl-agent-team:$_SKU_NAME"
         ;;
     esac
+  elif [ "$_SKU_EVENT" = "RatExplicitSkillEntry" ]; then
+    # Internal command dispatch only; hook stdin alone cannot activate this path.
+    [ "${2:-}" = "--native-entry" ] || return 1
+    _SKU_NAME=$(jsonu_get_root_string "$1" "skill")
   else
+    case "$_SKU_EVENT" in ''|PreToolUse|PostToolUse) ;; *) return 1 ;; esac
+    _SKU_TOOL=$(jsonu_get_root_string "$1" "tool_name")
+    case "$_SKU_TOOL" in ''|Skill) ;; *) return 1 ;; esac
     _SKU_NAME=$(jsonu_get_input_string "$1" "skill")
   fi
   case "$_SKU_NAME" in

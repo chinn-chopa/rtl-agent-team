@@ -26,7 +26,7 @@ HOOK_EVENT=$(jsonu_get_root_string "$INPUT" "hook_event_name")
 [ -z "$HOOK_EVENT" ] && HOOK_EVENT="PreToolUse"
 
 # Extract skill name from tool input
-SKILL_NAME=$(skillu_name "$INPUT")
+SKILL_NAME=$(skillu_name "$INPUT" "${1:-}")
 
 # Only handle rtl-agent-team skills
 case "$SKILL_NAME" in
@@ -95,14 +95,18 @@ if [ "$HOOK_EVENT" != "PostToolUse" ]; then
   if [ -n "$PHASE_PREREQ_WARN" ]; then
     SETUP_EXTRA_CONTEXT="$SETUP_EXTRA_CONTEXT $PHASE_PREREQ_WARN"
   fi
-  [ "$HOOK_EVENT" != "UserPromptExpansion" ] && emit_continue "$SETUP_EXTRA_CONTEXT"
+  case "$HOOK_EVENT" in
+    UserPromptExpansion|RatExplicitSkillEntry) ;;
+    *) emit_continue "$SETUP_EXTRA_CONTEXT" ;;
+  esac
 fi
 
 # Preserve advisory context collected during UserPromptExpansion even on early exits.
 _emit_activation_done() {
-  if [ "$HOOK_EVENT" = "UserPromptExpansion" ] && [ -n "${SETUP_EXTRA_CONTEXT:-}" ]; then
-    emit_post_context "$SETUP_EXTRA_CONTEXT"
-  fi
+  case "$HOOK_EVENT" in
+    UserPromptExpansion|RatExplicitSkillEntry)
+      [ -z "${SETUP_EXTRA_CONTEXT:-}" ] || emit_post_context "$SETUP_EXTRA_CONTEXT" ;;
+  esac
   emit_post_continue
 }
 
@@ -186,8 +190,12 @@ ratu_state_write "$SKILL_STATE" << SKILLEOF
   "started_at": "${TIMESTAMP}"
 }
 SKILLEOF
+if [ "$?" -ne 0 ]; then
+  printf '%s\n' "[RAT] failed to write completion state" >&2
+  exit 2
+fi
 
-# Audit: log skill_invoke event
+# Audit: log host skill_invoke or explicit command skill_entry
 _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
 if [ -f "$_AUDIT_LIB" ]; then
   . "$SCRIPT_DIR/lib/flock-util.sh"
@@ -203,8 +211,10 @@ if [ -f "$_AUDIT_LIB" ]; then
       _SKI_PHASE=$(sctx_skill_to_phase "$SHORT_NAME")
     fi
     [ -z "$_SKI_PHASE" ] && _SKI_PHASE="null"
+    _SKI_EVENT="skill_invoke"
+    [ "$HOOK_EVENT" != "RatExplicitSkillEntry" ] || _SKI_EVENT="skill_entry"
     audit_trace_append "$CWD" \
-      "{\"event\":\"skill_invoke\",\"agent\":\"${_SKI_SAFE}\",\"phase\":${_SKI_PHASE},\"detail\":\"Skill ${_SKI_SAFE} invoked with criteria: ${CRITERIA}\",\"status\":\"started\"}" \
+      "{\"event\":\"${_SKI_EVENT}\",\"agent\":\"${_SKI_SAFE}\",\"phase\":${_SKI_PHASE},\"detail\":\"Skill ${_SKI_SAFE} entry with criteria: ${CRITERIA}\",\"status\":\"started\"}" \
       >/dev/null
   fi
 fi
