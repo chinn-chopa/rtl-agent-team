@@ -42,7 +42,7 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 ### 1. RTL Quality Assessment
 
 For each implemented block under `rtl/`:
-- Coding convention compliance (i_/o_ prefixes, snake_case, clock/reset naming)
+- Coding convention compliance against approved project rules and existing interfaces (RAT defaults only if absent; see `systemverilog`)
 - Module structure quality (clean FSM encoding, proper reset handling, pipeline staging)
 - Synthesizability concerns (latches, incomplete sensitivity lists, combinational loops)
 - Port completeness against uArch spec (`docs/phase-3-uarch/{block}.md`)

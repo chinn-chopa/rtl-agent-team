@@ -26,7 +26,7 @@ HOOK_EVENT=$(jsonu_get_root_string "$INPUT" "hook_event_name")
 [ -z "$HOOK_EVENT" ] && HOOK_EVENT="PreToolUse"
 
 # Extract skill name from tool input
-SKILL_NAME=$(skillu_name "$INPUT")
+SKILL_NAME=$(skillu_name "$INPUT" "${1:-}")
 
 # Only handle rtl-agent-team skills
 case "$SKILL_NAME" in
@@ -95,14 +95,18 @@ if [ "$HOOK_EVENT" != "PostToolUse" ]; then
   if [ -n "$PHASE_PREREQ_WARN" ]; then
     SETUP_EXTRA_CONTEXT="$SETUP_EXTRA_CONTEXT $PHASE_PREREQ_WARN"
   fi
-  [ "$HOOK_EVENT" != "UserPromptExpansion" ] && emit_continue "$SETUP_EXTRA_CONTEXT"
+  case "$HOOK_EVENT" in
+    UserPromptExpansion|RatExplicitSkillEntry) ;;
+    *) emit_continue "$SETUP_EXTRA_CONTEXT" ;;
+  esac
 fi
 
 # Preserve advisory context collected during UserPromptExpansion even on early exits.
 _emit_activation_done() {
-  if [ "$HOOK_EVENT" = "UserPromptExpansion" ] && [ -n "${SETUP_EXTRA_CONTEXT:-}" ]; then
-    emit_post_context "$SETUP_EXTRA_CONTEXT"
-  fi
+  case "$HOOK_EVENT" in
+    UserPromptExpansion|RatExplicitSkillEntry)
+      [ -z "${SETUP_EXTRA_CONTEXT:-}" ] || emit_post_context "$SETUP_EXTRA_CONTEXT" ;;
+  esac
   emit_post_continue
 }
 
@@ -114,6 +118,14 @@ fi
 STATE_DIR="$RAT_DIR/state"
 SKILL_STATE="$STATE_DIR/skill-active.json"
 CRITERIA_FILE="$PLUGIN_ROOT/skill-completion-criteria.json"
+
+# The explicit command already holds this lock across both child hooks.
+if [ "$HOOK_EVENT" != RatExplicitSkillEntry ]; then
+  . "$SCRIPT_DIR/lib/flock-util.sh"
+  if ! skillu_begin_legacy_write "$RAT_DIR"; then
+    skillu_refuse_legacy_write "$SHORT_NAME" "$PLUGIN_ROOT"
+  fi
+fi
 
 # Team mode: worker sessions skip skill state management (leader only).
 # A stale config is no team mode (teamu_config_is_stale removes it).
@@ -142,8 +154,25 @@ if [ -f "$TEAM_CONFIG" ] && ! teamu_config_is_stale "$STATE_DIR"; then
   fi
 fi
 
-# G6: Re-invocation handling — reset counter for same skill, skip for different skill
+# Record native ownership from the explicit entry's validated thread, not from
+# a cached audit session or a Claude fallback identifier.
+OWNER_FIELD=""
+if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ]; then
+  ENTRY_OWNER=$(jsonu_get_root_string "$INPUT" "session_id")
+  if [ -z "$ENTRY_OWNER" ] || [ "$ENTRY_OWNER" != "${CODEX_THREAD_ID:-}" ]; then
+    printf '%s\n' "[RAT] invalid native phase owner" >&2
+    exit 2
+  fi
+  OWNER_FIELD=",
+  \"owner_session_id\": \"$(jsonu_escape "$ENTRY_OWNER")\""
+fi
+
+# G6: Legacy re-invocation handling. Native resume is handled before bootstrap.
 if [ -f "$SKILL_STATE" ]; then
+  if [ "$HOOK_EVENT" = "RatExplicitSkillEntry" ]; then
+    printf '%s\n' "[RAT] refusing to replace an existing native completion state" >&2
+    exit 2
+  fi
   CURRENT_SKILL=$(sed -n 's/.*"skill"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SKILL_STATE")
   if [ "$CURRENT_SKILL" = "$SHORT_NAME" ]; then
     # Same skill re-invoked: user intentionally restarting — reset counter
@@ -169,7 +198,7 @@ fi
 # Create state file atomically (safe under concurrent writes)
 mkdir -p "$STATE_DIR"
 TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%S+00:00)
-ratu_state_write "$SKILL_STATE" << SKILLEOF
+if ! ratu_state_write "$SKILL_STATE" << SKILLEOF
 {
   "skill": "${SHORT_NAME}",
   "active": true,
@@ -183,11 +212,15 @@ ratu_state_write "$SKILL_STATE" << SKILLEOF
   "compliance_authority": null,
   "max_primary": null,
   "max_fallback": null,
-  "started_at": "${TIMESTAMP}"
+  "started_at": "${TIMESTAMP}"${OWNER_FIELD}
 }
 SKILLEOF
+then
+  printf '%s\n' "[RAT] failed to write completion state" >&2
+  exit 2
+fi
 
-# Audit: log skill_invoke event
+# Audit: log host skill_invoke or explicit command skill_entry
 _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
 if [ -f "$_AUDIT_LIB" ]; then
   . "$SCRIPT_DIR/lib/flock-util.sh"
@@ -203,8 +236,10 @@ if [ -f "$_AUDIT_LIB" ]; then
       _SKI_PHASE=$(sctx_skill_to_phase "$SHORT_NAME")
     fi
     [ -z "$_SKI_PHASE" ] && _SKI_PHASE="null"
+    _SKI_EVENT="skill_invoke"
+    [ "$HOOK_EVENT" != "RatExplicitSkillEntry" ] || _SKI_EVENT="skill_entry"
     audit_trace_append "$CWD" \
-      "{\"event\":\"skill_invoke\",\"agent\":\"${_SKI_SAFE}\",\"phase\":${_SKI_PHASE},\"detail\":\"Skill ${_SKI_SAFE} invoked with criteria: ${CRITERIA}\",\"status\":\"started\"}" \
+      "{\"event\":\"${_SKI_EVENT}\",\"agent\":\"${_SKI_SAFE}\",\"phase\":${_SKI_PHASE},\"detail\":\"Skill ${_SKI_SAFE} entry with criteria: ${CRITERIA}\",\"status\":\"started\"}" \
       >/dev/null
   fi
 fi

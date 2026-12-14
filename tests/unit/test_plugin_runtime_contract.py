@@ -72,7 +72,9 @@ class TestHookRuntimeContract:
 
     def test_event_keys_present(self, hooks):
         event_keys = set(hooks["hooks"].keys())
-        assert event_keys == {"SessionStart", "PostToolUse", "PostToolUseFailure", "PreToolUse", "UserPromptExpansion", "SubagentStart", "SubagentStop", "Stop"}
+        assert event_keys == {"SessionStart", "SessionEnd", "PostToolUse", "PostToolUseFailure", "PreToolUse", "UserPromptExpansion", "SubagentStart", "SubagentStop", "Stop"}
+        commands = [hook["command"] for group in hooks["hooks"]["SessionEnd"] for hook in group["hooks"]]
+        assert commands == ['sh "${CLAUDE_PLUGIN_ROOT}/hooks/rtl-audit-init.sh"']
 
     def test_hook_commands_use_plugin_root(self, hooks):
         for event_entries in hooks["hooks"].values():

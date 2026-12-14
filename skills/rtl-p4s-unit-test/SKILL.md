@@ -55,7 +55,7 @@ are defined in the rtl-p4s-unit-test-policy skill (loaded via the orchestrator's
 ## Execution
 
 Task(subagent_type="rtl-agent-team:p4s-unit-test-orchestrator",
-     prompt="Execute Tier 2 unit testing. User input: $ARGUMENTS")
+     prompt="Execute Tier 2 unit testing on the actual declared DUT interface and clock/reset contract. Apply approved project style; RAT fallback only if absent. User input: $ARGUMENTS")
 
 Do not perform any work directly.
 The orchestrator agent manages testbench generation, simulation, and failure triage.

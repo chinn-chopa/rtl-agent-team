@@ -100,24 +100,25 @@ focus areas (structure, timing, quality) provide broader coverage than a single 
 Bash("mkdir -p reviews/phase-2-architecture")
 
 Task(subagent_type="rtl-agent-team:rtl-architect",
-     prompt="READ-ONLY review. (1) Read docs/phase-1-research/iron-requirements.json and check every REQ-NNN item for implementation in rtl/. Produce a Feature Coverage Checklist with per-REQ status: COVERED, PARTIAL, or MISSING. (2) Compare docs/phase-3-uarch/*.md against rtl/. List any spec-RTL mismatches, missing modules, or unspecified additions. Verify port naming follows project convention: i_ prefix for inputs, o_ prefix for outputs, io_ prefix for bidirectional. Save the review result to reviews/phase-2-architecture/architecture-review.md in standard review Markdown format with Date, Reviewer (rtl-architect, timing-advisor, rtl-critic), Upper Spec (docs/phase-1-research/iron-requirements.json, docs/phase-3-uarch/*.md), Verdict, Feature Coverage Checklist table, Findings, and Verdict sections. If the file already exists, update it with the latest review results. Output final verdict: VERDICT: PASS or VERDICT: FAIL — [N] spec violations found.")
+     prompt="READ-ONLY review. (1) Read docs/phase-1-research/iron-requirements.json and check every REQ-NNN item for implementation in rtl/. Produce a Feature Coverage Checklist with per-REQ status: COVERED, PARTIAL, or MISSING. (2) Compare docs/phase-3-uarch/*.md against rtl/. List any spec-RTL mismatches, missing modules, or unspecified additions. Verify port naming against approved project conventions and exact interface contracts; RAT fallback only when no project convention exists. Save the review result to reviews/phase-2-architecture/architecture-review.md in standard review Markdown format with Date, Reviewer (rtl-architect, timing-advisor, rtl-critic), Upper Spec (docs/phase-1-research/iron-requirements.json, docs/phase-3-uarch/*.md), Verdict, Feature Coverage Checklist table, Findings, and Verdict sections. If the file already exists, update it with the latest review results. Output final verdict: VERDICT: PASS or VERDICT: FAIL — [N] spec violations found.")
 
 Task(subagent_type="rtl-agent-team:timing-advisor",
-     prompt="READ-ONLY review. Analyze rtl/ pipeline depth, clock domains ({domain}_clk naming, e.g. sys_clk), and reset strategy ({domain}_rst_n naming, e.g. sys_rst_n). Flag timing feasibility concerns and any clock/reset naming violations.")
+     prompt="READ-ONLY review. Analyze rtl/ pipeline depth, actual clock domains and specified reset strategy; review names against approved project style. Flag timing feasibility concerns and any clock/reset naming violations.")
 
 Task(subagent_type="rtl-agent-team:rtl-critic",
-     prompt="READ-ONLY review. Assess rtl/ code quality: synthesizability, coding style (lowRISC base with project overrides: i_/o_/io_ port prefixes, {domain}_clk/{domain}_rst_n naming, logic only, u_ instance prefix, gen_ generate prefix), maintainability. List issues with severity.")
+     prompt="READ-ONLY review. Assess rtl/ code quality: synthesizability, approved project coding style (RAT defaults only if absent), maintainability. List issues with severity.")
 ```
 </Tool_Usage>
 
 <Coding_Convention_Requirements>
-Reviewers must verify these project-specific conventions (overrides lowRISC defaults):
+Follow approved project RTL naming and coding style; use RAT defaults only where no approved project convention exists. Read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set (see `systemverilog`). Preserve approved interface names and behavior. Resolve material conflicts before modifying interfaces. Configured lint, functional verification and semantic checks remain required.
+Reviewers must verify the applicable style. The following RAT defaults apply only where no approved project convention exists:
 - Port prefixes: `i_` (input), `o_` (output), `io_` (bidirectional) — NOT suffix `_i`/`_o`
 - Clock naming: `clk` (single domain) or `{domain}_clk` (multiple domains, e.g., `sys_clk`) — NOT `clk_i`
 - Reset naming: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`) — NOT `rst_ni`
 - Data types: `logic` only — `reg`/`wire` forbidden
 - Instance prefix: `u_` (e.g., `u_fifo`) — generate prefix: `gen_`
-- Any deviation from these conventions is at minimum a WARN finding
+- Any actual deviation from the applicable conventions is at minimum a WARN finding; an approved alternative style is not a deviation.
 </Coding_Convention_Requirements>
 
 <Examples>

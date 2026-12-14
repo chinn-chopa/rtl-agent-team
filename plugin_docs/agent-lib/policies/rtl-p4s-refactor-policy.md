@@ -4,21 +4,17 @@
 
 - Module >500 lines: consider splitting
 - 3+ modules share similar code: extract common module
-- Naming inconsistency flagged by rtl-critic: rename pass
+- Naming inconsistency against approved project rules flagged by rtl-critic: consider a scoped rename only with an approved plan
 - Missing parameterization: add parameters for magic numbers
 - Refactoring is selective — not all modules need it
 
 ## Naming Convention Audit Rules
 
-Refactoring plans MUST include naming convention audit:
-- Ports: `i_`/`o_`/`io_` prefix (NOT suffix `_i`/`_o`) — flag violations for correction
-- Clocks: `clk` (single domain) or `{domain}_clk` (multiple domains) — flag `clk_i`, `clk_sys`
-- Resets: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains) — flag `rst_ni`
-- Instances: `u_` prefix — flag missing prefix
-- Generates: `gen_` prefix — flag missing prefix
-- `logic` only — flag any `reg`/`wire` usage
+Refactoring plans MUST include a naming convention audit against the approved project style.
+Use the approved project RTL naming and coding style (read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set; see the `systemverilog` skill). RAT defaults apply only where the project has no approved convention. Preserve approved interfaces and behavior; do not rename existing RTL solely to match RAT. Resolve material conflicts before modifying interfaces. Configured lint, functional and semantic verification remain required.
+Existing approved interface names are not refactoring targets without an explicit contract change. Cosmetic findings alone are advisory unless the project makes them a gate.
 
-Common refactoring patterns:
+Example refactoring patterns for a project that has explicitly adopted the RAT fallback style (not automatic rename instructions):
 - `data_i` -> `i_data`, `valid_o` -> `o_valid` (suffix to prefix)
 - `clk_i` -> `clk` or `sys_clk` (suffix clock to conformant name)
 - `rst_ni` -> `rst_n` or `sys_rst_n` (suffix reset to conformant name)
@@ -59,8 +55,5 @@ and update them in the same task.
 - [ ] Equivalence verified (formal or smoke sim)
 - [ ] No instantiation sites broken
 - [ ] Refactoring plan followed exactly
-- [ ] All port names use `i_`/`o_`/`io_` prefix (NOT suffix `_i`/`_o`)
-- [ ] All clocks: `clk` or `{domain}_clk` — NOT `clk_i`
-- [ ] All resets: `rst_n` or `{domain}_rst_n` — NOT `rst_ni`
-- [ ] All instances: `u_` prefix, generates: `gen_` prefix
-- [ ] No `reg`/`wire` keywords — `logic` only
+- [ ] Port, clock, reset, instance, generate and identifier naming follow the approved project style (RAT defaults only if absent); existing approved interface names are preserved.
+- [ ] Signal declarations legal and consistent with approved project style.

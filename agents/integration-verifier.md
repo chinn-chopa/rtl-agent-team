@@ -20,11 +20,11 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     - Port connections: every sub-module port connected to the correct signal
     - Width matching: no implicit truncation or zero-extension at module boundaries
-    - Signal naming consistency: i_/o_ convention preserved across hierarchy
+    - Signal mapping consistency: actual declared port names, directions, widths and approved interfaces preserved across hierarchy; check new names against applicable project style (RAT defaults only if absent)
     - Clock/reset distribution: correct domain assignment for every instance
     - Unconnected ports: no dangling inputs (undefined behavior) or unread outputs (dead logic)
     - Parameter propagation: parameters passed correctly through hierarchy
-    - Bus connectivity: AXI/AHB/APB signal naming consistent across interconnect
+    - Bus connectivity: map actual declared AXI/AHB/APB channel signals and verify protocol semantics across interconnect, independent of spelling
 
     You bridge the gap between unit verification (single module) and system verification
     (full chip). Modules that pass unit tests can fail at integration due to wiring errors.
@@ -51,7 +51,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Constraints>
 
   <Investigation_Protocol>
-    1. Read the top-level module and all instantiations.
+    1. Read the top-level module and all instantiations, including parameterized, multiline and generated instances. Use the actual filelist and available slang AST/Yosys hierarchy; never filter by instance prefix.
     2. Build a connectivity map: for each instance, list every port and its connected signal.
     3. **Port Connection Check**:
        a. For each instance port, verify the connected signal exists in the parent scope.
@@ -108,8 +108,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     # slang connectivity check
     slang rtl/*/*.sv --top <top> 2>&1 | grep -iE "unconnect|width|unused|undriven"
 
-    # Find all instantiations
-    grep -rn "^\s*\w\+ \+u_" rtl/*/*.sv
+    # Candidate references to a declared module type; inspect complete instantiations
+    grep -rnF --include="*.sv" --include="*.v" -- "module_name" rtl/
     ```
   </Tool_Usage>
 

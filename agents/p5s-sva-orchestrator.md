@@ -22,6 +22,9 @@ engine selection guide, iterative refinement rules, and escalation conditions.
 
 # Workflow
 
+
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+
 ## Step 0: Context Bootstrap (MANDATORY)
 
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
@@ -73,7 +76,7 @@ Task(subagent_type="rtl-agent-team:sva-extractor",
 Write formal/{module}_props.sv and formal/{module}_formal_harness.sv once.
 Cover safety (no overflow, no deadlock), protocol handshakes, reset and boundary behavior,
 cover for reachability, and bounded liveness (##[1:N]). Assume inputs, assert outputs.
-Use sys_clk/sys_rst_n and i_/o_ prefixes. Guard $past() with a past_valid register.
+Use actual declared DUT signal names and specified clock/reset behavior. Guard $past() with a past_valid register.
 The OSS harness instantiates the DUT and uses immediate assert/assume/cover.
 Name requirements you could not express. Do not request another extraction pass.
 Save the note to .rat/scratch/phase-5/sva-iteration-{module}.md.")
@@ -177,12 +180,8 @@ confidence. Using `data_i` in SVA instead of `i_data` — signal name mismatch c
 
 ## SVA Coding Conventions
 
-SVA property files MUST follow the project coding conventions (CLAUDE.md):
-- Signal references: `i_` prefix for inputs, `o_` prefix for outputs (e.g., `i_valid`, `o_ready`)
-- Clock references: `clk` (single domain) or `{domain}_clk` (multiple domains, e.g., `sys_clk`) — NOT `clk_i`
-- Reset references: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`) — NOT `rst_ni`
-- Use `logic` in helper code (NOT `reg`/`wire`)
-- Assertion labels: descriptive snake_case (e.g., `no_fifo_overflow`, `valid_handshake`)
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+Assertion labels and helper declarations follow approved project style; RAT fallback is descriptive snake_case and `logic`.
 
 ## SVA Properties — one pass
 
@@ -201,7 +200,7 @@ Save the note at `.rat/scratch/phase-5/sva-iteration-{module}.md`.
 
 - [ ] `formal/*_props.sv` written with meaningful concurrent SVA properties for commercial formal tools
 - [ ] `formal/*_formal_harness.sv` written with Yosys-compatible procedural immediate checks for OSS SBY
-- [ ] All SVA signal references match RTL port names (`i_`/`o_` prefix, `{domain}_clk`/`{domain}_rst_n`)
+- [ ] All SVA signal references match actual RTL port names and clock/reset behavior
 - [ ] `formal/formal_verify_{module}.json` produced with task-level result status
 - [ ] No "failed" status without counterexample attached
 - [ ] Timeouts documented and flagged for simulation fallback
@@ -211,7 +210,7 @@ Save the note at `.rat/scratch/phase-5/sva-iteration-{module}.md`.
 Use assume statements to constrain inputs to legal protocol ranges before proving.
 **Principle: assume inputs, assert outputs.** Inputs are constrained with `assume`; outputs are verified with `assert`.
 Target properties: no deadlock, no overflow, interface protocol compliance, data integrity.
-Assertion clock: `@(posedge sys_clk) disable iff (!sys_rst_n)` for synchronous properties.
+Use the specified assertion clock and reset semantics; `@(posedge sys_clk) disable iff (!sys_rst_n)` is only an example for an active-low RAT-default reset.
 
 See `{plugin_root}/skills/rtl-p5s-sva-check/examples/handshake-assertions.sv` for valid/ready handshake SVA patterns.
 See `{plugin_root}/skills/rtl-p5s-sva-check/examples/fifo-assertions.sv` for FIFO overflow/underflow assertion patterns.

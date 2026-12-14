@@ -28,6 +28,12 @@ Focus: constraints, synthesis, CDC/STA signoff posture, and precise top integrat
 
 ## Execution
 
+On Codex, for a direct top-level invocation of this installed skill, first run
+explicit phase entry for `rtl-p5b-silicon-validation` as specified in
+`{plugin_root}/runtime/model-selection.md` (Explicit phase entry on Codex).
+Do not dispatch the orchestrator unless entry succeeds. On Claude Code use the
+existing native Skill/slash-command lifecycle instead.
+
 Task(subagent_type="rtl-agent-team:p5b-silicon-validation-orchestrator",
      prompt="Execute Phase 5B silicon validation. User input: $ARGUMENTS")
 

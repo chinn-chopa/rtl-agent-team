@@ -59,7 +59,7 @@ Language standard pins:
 | Constants | `UPPER_SNAKE_CASE` | `MAX_CTX_ENTRIES` |
 
 ### 1.3 Port Naming (RTL Matching)
-SystemC ports use the same names as their RTL counterparts:
+SystemC ports use the actual names of their RTL counterparts. Follow approved project style (see `systemverilog` and `project.rtl_style`); this example uses RAT defaults only:
 ```cpp
 sc_in<sc_uint<8>>  i_data{"i_data"};
 sc_out<bool>        o_valid{"o_valid"};

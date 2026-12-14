@@ -28,8 +28,12 @@ AUDIT_DIR="$RAT_DIR/audit"
 SESSION_ID=$(audit_session_id "$CWD")
 [ -z "$SESSION_ID" ] && exit 0
 
+# Retention and diagnostic writes must share the same storage lock. A busy
+# or unsafe audit store is a diagnostic no-op, not an unlocked append.
+FLOCK_TIMEOUT=0 _audit_storage_enter "$RAT_DIR" || exit 0
 SESSION_DIR="$AUDIT_DIR/$SESSION_ID"
-[ ! -d "$SESSION_DIR" ] && exit 0
+[ -d "$SESSION_DIR" ] || exit 0
+_audit_check_paths d "$SESSION_DIR" || exit 0
 
 # Append single-line raw input to diagnostic log for schema analysis
 DIAG_FILE="$SESSION_DIR/subagent-debug.jsonl"
@@ -40,12 +44,10 @@ case "$RAW_LINE" in
   *) RAW_LINE="null" ;;
 esac
 
-if acquire_lock "$DIAG_FILE"; then
+_audit_check_paths f "$DIAG_FILE" d "$DIAG_FILE.lock" || exit 0
+if acquire_lock "$DIAG_FILE" strict; then
   printf '{"ts":"%s","raw_input":%s}\n' "$TS" "$RAW_LINE" >> "$DIAG_FILE"
   release_lock "$DIAG_FILE"
-else
-  # Fail-open: append without lock
-  printf '{"ts":"%s","raw_input":%s}\n' "$TS" "$RAW_LINE" >> "$DIAG_FILE"
 fi
 
 # No output — diagnostic only

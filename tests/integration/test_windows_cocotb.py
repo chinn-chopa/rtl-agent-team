@@ -1,5 +1,6 @@
 """Real native Windows cocotb/Icarus campaign and evidence acceptance."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -97,6 +98,26 @@ def test_real_multiseed_and_missing_xml(project):
     assert pending(root) == 0
     Path(record["seed_results"]["1"]["path"]).unlink()
     assert pending(root) == 1
+
+
+def test_cocotb_include_path_with_plus_is_literal_and_bound(project):
+    old_root = project[0]
+    root = old_root.with_name(old_root.name + "+tag")
+    old_root.rename(root)
+    project = (root, *project[1:])
+    header = root / "rtl/inc dir/defs.svh"
+    old_root.mkdir()
+    decoy = old_root / "defs.svh"
+    decoy.write_text(chr(96) + "define WIDTH 4\n")
+    result = invoke(project, "--seeds", "1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    record, = records(root)
+    assert record["verdict"] == "PASS"
+    assert "-I" + header.parent.as_posix() in record["compile_argv"]
+    assert "-I" + old_root.as_posix() not in record["compile_argv"]
+    assert record["sources"][str(header.resolve())] == hashlib.sha256(header.read_bytes()).hexdigest()
+    assert str(decoy.resolve()) not in record["sources"]
+    assert pending(root) == 0
 
 
 def test_seed_failure_and_exact_rerun(project, monkeypatch):

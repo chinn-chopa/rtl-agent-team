@@ -2,13 +2,9 @@
 
 ## Coding Convention Requirements
 
-Integration testbenches MUST follow project conventions:
-- Port connections: `i_` prefix for inputs, `o_` prefix for outputs
-- Clock: `clk` (single domain) or `{domain}_clk` (multiple, e.g., `sys_clk`) — NOT `clk_i`
-- Reset: `rst_n` (single domain) or `{domain}_rst_n` (multiple, e.g., `sys_rst_n`) — NOT `rst_ni`
-- DUT instance: `u_dut` for top-level, `u_` prefix for sub-modules
-- Use `logic` only (NOT `reg`/`wire`)
-- cocotb signals: `dut.sys_clk`, `dut.i_*`, `dut.o_*`
+Use the actual declared DUT ports, directions, widths, hierarchy and specified clock/reset behavior. Preserve approved interfaces. Follow applicable project RTL/TB style (including project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT defaults are examples only where no project convention applies. Do not rename DUT signals to fit a scaffold; adapt the testbench and use legal declarations. Lint, compilation, simulation and reference/functional checks remain mandatory.
+- SV and cocotb use actual top-level and child-module connections. Test clock/reset distribution and the specified polarity and synchronization of each domain.
+- RAT fallback examples for new names include `u_dut`, `i_`/`o_`, `clk`, `rst_n` and `logic`; adapt the scaffold to the project.
 
 ## Integration Test Ordering (mandatory sequence)
 
@@ -98,7 +94,7 @@ When no structured AC exists (absent or plain string-array format): use `req_ids
 ## Final Checklist
 
 - [ ] Connectivity check passed (reset propagation, clock, port widths)
-- [ ] Integration TB written (SV or cocotb)
+- [ ] Integration TB written (SV or cocotb); actual DUT ports and domain behavior used
 - [ ] End-to-end data flow tests executed
 - [ ] Handshake/backpressure tests executed
 - [ ] End-to-end reference comparison done (byte-by-byte)

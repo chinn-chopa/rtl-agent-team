@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.16",
-      "sha256": "00e32aca45e17885393483ef29a85cf0b68687026b77ae4f1ed2fb1a2e8fda8e"
+      "version": "1.0.17",
+      "sha256": "549b92e0f07ad31178b571fc3076eb524930964c51b6c3cd9f20a2adb880418e"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -34,8 +34,8 @@
       "sha256": "ab1c1708e65ff4d4cbcc0f33d978ef7022be359b0d43adcdb0802ccd59582fc8"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.7",
-      "sha256": "2d370b88cfc4112f63b81b0f762b6164ba9b90bd69b7968635c2b8f97d71dfe8"
+      "version": "1.0.8",
+      "sha256": "90423180aadad14c32b01f7da81f5736bc7cd0ae7ea32a2542bf9c5fa185c3f1"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.2",
@@ -58,8 +58,8 @@
       "sha256": "784088c0197c22dfc6527c12d6e44f89f49221c1c0fe3fdf33516a371ad7a7cc"
     },
     "skills/rat-init-project/templates/guides/rtl-guide.md": {
-      "version": "1.0.0",
-      "sha256": "51497d074b36a07a11d4e42933c4d09491f590dc08c5d54e3e8b6f6c55e245d4"
+      "version": "1.0.1",
+      "sha256": "44ffb0cce013b0c21f2f2b3ae7892907c5bc1a994370c15bd4372457b5094cdb"
     },
     "skills/rat-init-project/templates/guides/sim-guide.md": {
       "version": "1.0.0",
@@ -74,8 +74,8 @@
       "sha256": "635972542c3fdebb601f6b9caa7a09f18fa4579981b8f79a5499d36f5dc8bc4a"
     },
     "skills/rat-init-project/templates/rules/rtl-coding-conventions.md": {
-      "version": "1.0.1",
-      "sha256": "688ad7153c55699cd3ffb8179d2c8f376cc05715e8c0396ae7eb127bf1a3ac88"
+      "version": "1.0.2",
+      "sha256": "42c4e114c887cd6be449942f7060449d71e9c0c30e71e1e16079600e45ba023f"
     },
     "skills/rat-init-project/templates/rules/rtl-verification-gate.md": {
       "version": "1.0.0",

@@ -8,6 +8,7 @@
 #   release_lock "/path/to/resource"
 #
 # acquire_lock returns 0 on success, 1 on timeout.
+# Optional second argument strict: never reclaim an existing lock automatically.
 # Callers MUST call release_lock in the same shell to avoid stale locks.
 # Stale lock detection: locks older than 30s are forcibly removed.
 # Known limitation: PID-based stale detection may fail if the OS reuses the PID
@@ -53,12 +54,20 @@ acquire_lock() {
   while [ "$_attempt" -lt "$_max_attempts" ]; do
     if mkdir "$_lock_path" 2>/dev/null; then
       # Store PID for stale detection
-      echo "$$" > "$_lock_path/pid" 2>/dev/null
+      if [ "${2:-}" = strict ]; then
+        if ! printf '%s\n' "$$" > "$_lock_path/pid"; then
+          rm -f "$_lock_path/pid" 2>/dev/null
+          rmdir "$_lock_path" 2>/dev/null
+          return 1
+        fi
+      else
+        echo "$$" > "$_lock_path/pid" 2>/dev/null
+      fi
       return 0
     fi
 
     # Stale lock detection: if lock dir exists but is older than FLOCK_STALE_AGE seconds
-    if [ -d "$_lock_path" ]; then
+    if [ "${2:-}" != strict ] && [ -d "$_lock_path" ]; then
       _lock_pid_file="$_lock_path/pid"
       if [ -f "$_lock_pid_file" ]; then
         _lock_pid=$(cat "$_lock_pid_file" 2>/dev/null)
@@ -77,6 +86,9 @@ acquire_lock() {
     sleep "$_FLOCK_POLL_SLEEP"
     _attempt=$((_attempt + 1))
   done
+
+  # A strict caller must refuse rather than guess whether a holder is alive.
+  [ "${2:-}" != strict ] || return 1
 
   # Timeout — last resort: check age via stat if available
   if [ -d "$_lock_path" ]; then

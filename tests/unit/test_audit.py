@@ -146,6 +146,83 @@ jsonu_detect_parser
         )
         assert "SEQ=1" in stdout
 
+    @pytest.mark.parametrize("mode", ["", "native-spawn"])
+    @pytest.mark.parametrize("aged", [False, True])
+    def test_trace_writers_never_bypass_existing_lock(self, tmp_project, mode, aged):
+        sid = "trace-lock"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        trace.write_text('{"event":"session_start","seq":1}\n')
+        lock = trace.with_name("trace.jsonl.lock")
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        if aged:
+            os.utime(lock, (1, 1))
+        before = trace.read_bytes()
+        event = json.dumps({
+            "event": "spawn_start", "agent": "rtl-coder", "status": "started",
+            "tool_use_id": "call-a", "spawn_api": "v1",
+        })
+        stdout, _, rc = self._source_and_run(
+            tmp_project, f'audit_trace_append "{tmp_project}" \'{event}\' "{mode}"',
+            env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "0", "FLOCK_STALE_AGE": "30"},
+        )
+        assert rc != 0, stdout
+        assert trace.read_bytes() == before
+        assert lock.is_dir()
+        assert (lock / "pid").read_text() == str(os.getpid())
+
+    @pytest.mark.parametrize("kind", ["trace", "session", "lock"])
+    def test_trace_append_refuses_linked_paths(self, tmp_project, kind):
+        sid = "trace-link"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        outside = tmp_project / "outside"
+        outside.mkdir()
+        target = outside / "trace.jsonl"
+        target.write_text('{"event":"outside","seq":1}\n')
+        original = target.read_bytes()
+        if kind == "trace":
+            trace.symlink_to(target)
+        elif kind == "session":
+            trace.parent.rmdir()
+            trace.parent.symlink_to(outside, target_is_directory=True)
+        else:
+            trace.write_text('{"event":"session_start","seq":1}\n')
+            trace.with_name("trace.jsonl.lock").symlink_to(outside, target_is_directory=True)
+        stdout, _, rc = self._source_and_run(
+            tmp_project, f'audit_trace_append "{tmp_project}" \'{{"event":"test"}}\'',
+            env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "0"},
+        )
+        assert rc != 0, stdout
+        assert target.read_bytes() == original
+        if kind == "lock":
+            assert trace.with_name("trace.jsonl.lock").is_symlink()
+            assert trace.read_text() == '{"event":"session_start","seq":1}\n'
+
+    def test_trace_serializes_concurrent_writers(self, tmp_project):
+        from concurrent.futures import ThreadPoolExecutor
+
+        sid = "concurrent-trace"
+        trace = tmp_project / ".rat/audit" / sid / "trace.jsonl"
+        trace.parent.mkdir(parents=True)
+        trace.write_text('{"event":"session_start","seq":1}\n')
+
+        def append(index):
+            event = json.dumps({"event": "artifact_write", "detail": f"fixture-{index}"})
+            return self._source_and_run(
+                tmp_project, f'audit_trace_append "{tmp_project}" \'{event}\'',
+                env={"CLAUDE_CODE_SESSION_ID": sid, "FLOCK_TIMEOUT": "5"},
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(append, range(4)))
+        assert all(rc == 0 for _, _, rc in results), results
+        rows = [json.loads(line) for line in trace.read_text().splitlines()]
+        assert [row["seq"] for row in rows] == [1, 2, 3, 4, 5]
+        assert {row["detail"] for row in rows[1:]} == {f"fixture-{i}" for i in range(4)}
+        assert not trace.with_name("trace.jsonl.lock").exists()
+
     def test_save_prompt(self, tmp_project):
         self._source_and_run(
             tmp_project,
@@ -228,7 +305,7 @@ jsonu_detect_parser
         for i in range(12):
             d = audit_dir / f"session-{i:03d}"
             d.mkdir()
-            (d / "trace.jsonl").write_text(f'{{"seq":{i}}}\n')
+            (d / "trace.jsonl").write_text(json.dumps({"seq": i, "event": "session_end"}) + "\n")
             os.utime(str(d), (base_time + i * 10, base_time + i * 10))
 
         self._source_and_run(
@@ -240,6 +317,78 @@ jsonu_detect_parser
 
 
 # ── rtl-audit-init.sh tests ─────────────────────────────────────────────────
+
+
+    @pytest.mark.parametrize("kind", ["hardlink", "symlink"])
+    def test_prompt_write_refuses_physical_alias(self, tmp_project, kind):
+        target = tmp_project / "outside.txt"
+        target.write_text("unchanged")
+        prompts = tmp_project / ".rat/audit/prompt-alias/prompts"
+        prompts.mkdir(parents=True)
+        managed = prompts / "001_rtl-coder.md"
+        if kind == "hardlink":
+            os.link(target, managed)
+        else:
+            managed.symlink_to(target)
+        _, _, rc = self._source_and_run(
+            tmp_project, f'audit_save_prompt "{tmp_project}" 1 rtl-coder "fixture"',
+            env={"CLAUDE_CODE_SESSION_ID": "prompt-alias"},
+        )
+        assert rc != 0
+        assert target.read_text() == "unchanged"
+
+    @pytest.mark.parametrize("limit", ["count", "size"])
+    @pytest.mark.parametrize("case", ["held", "pending", "unknown", "open", "closed"])
+    def test_prune_preserves_active_locked_and_pending_traces(self, tmp_project, limit, case):
+        import subprocess
+
+        audit = tmp_project / ".rat/audit"
+        old = audit / "old"
+        new = audit / "new"
+        old.mkdir(parents=True)
+        new.mkdir()
+        trace = old / "trace.jsonl"
+        rows = [{"event": "session_start", "seq": 1,
+                 "detail": "x" * (1_100_000 if limit == "size" else 1)}]
+        if case == "pending":
+            rows.append({"event": "spawn_start", "tool_use_id": "pending", "agent": "rtl-coder",
+                         "status": "started", "spawn_api": "v1"})
+        if case != "unknown":
+            rows.append({"event": "session_end"})
+        trace.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        (new / "trace.jsonl").write_text('{"event":"session_start"}\n')
+        if case == "open":
+            (old / "session-open").touch()
+        holder = None
+        lock = trace.with_name("trace.jsonl.lock")
+        if case == "held":
+            holder = subprocess.Popen(
+                ["sh", "-c", '. "$1"; acquire_lock "$2" strict || exit 1; '
+                 'echo READY; read -r line; release_lock "$2"',
+                 "sh", str(HOOKS_DIR / "lib/flock-util.sh"), str(trace)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            assert holder.stdout.readline().strip() == "READY"
+        os.utime(old, (1, 1))
+        os.utime(new, (2, 2))
+        before = trace.read_bytes()
+        try:
+            _, _, rc = self._source_and_run(
+                tmp_project, f'audit_prune "{tmp_project}" {1 if limit == "count" else 10}',
+                env={"CLAUDE_CODE_SESSION_ID": "new", "AUDIT_MAX_SIZE_MB": "1" if limit == "size" else "50",
+                     "FLOCK_TIMEOUT": "0"},
+            )
+            assert rc == 0
+            if case == "closed":
+                assert not old.exists()
+            else:
+                assert trace.read_bytes() == before
+                if holder is not None:
+                    assert holder.poll() is None and lock.is_dir()
+        finally:
+            if holder is not None:
+                holder.communicate("\n", timeout=5)
+        assert new.is_dir()
 
 
 class TestAuditInitHook:
@@ -325,6 +474,28 @@ class TestAuditSubagentHook:
         line = json.loads(diag.read_text().strip().splitlines()[0])
         assert "ts" in line
         assert "raw_input" in line
+
+    @pytest.mark.parametrize("busy", ["storage", "diagnostic"])
+    def test_diagnostic_respects_locks(self, tmp_project, busy):
+        audit = tmp_project / ".rat" / "audit"
+        session = audit / "subagent-test"
+        session.mkdir(parents=True)
+        diag = session / "subagent-debug.jsonl"
+        lock = audit / ".storage.lock" if busy == "storage" else session / "subagent-debug.jsonl.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        run_hook(self.HOOK, {"cwd": str(tmp_project), "session_id": "subagent-test"})
+        assert not diag.exists()
+        assert lock.is_dir()
+
+    def test_diagnostic_refuses_hardlinked_target(self, tmp_project):
+        session = tmp_project / ".rat" / "audit" / "subagent-test"
+        session.mkdir(parents=True)
+        target = tmp_project / "outside.txt"
+        target.write_text("unchanged")
+        os.link(target, session / "subagent-debug.jsonl")
+        run_hook(self.HOOK, {"cwd": str(tmp_project), "session_id": "subagent-test"})
+        assert target.read_text() == "unchanged"
 
     def test_skips_without_audit_dir(self, tmp_path):
         """No audit dir → no-op (no crash)."""
@@ -746,3 +917,193 @@ class TestAuditFileStructure:
         assert len(tc_matchers) == 1
         tc_commands = [h["command"] for h in tc_matchers[0]["hooks"]]
         assert any("rtl-audit-spawn-complete.sh" in c for c in tc_commands)
+
+
+_NATIVE_OWNER = "00000000-0000-4000-8000-000000000001"
+_NATIVE_OTHER = "00000000-0000-4000-8000-000000000002"
+
+
+def _native_spawn_event(root, sid=_NATIVE_OWNER, role="p4-rtl-sanity-orchestrator"):
+    return {
+        "cwd": str(root), "session_id": sid, "hook_event_name": "PreToolUse",
+        "tool_name": "spawn_agent", "tool_use_id": "shared-call",
+        "tool_input": {"agent_type": "rtl-agent-team:" + role, "message": "fixture",
+                       "fork_context": False},
+    }
+
+
+def _native_audit_sessions(root):
+    for sid in (_NATIVE_OWNER, _NATIVE_OTHER):
+        run_hook(HOOKS_DIR / "rtl-audit-init.sh", {
+            "cwd": str(root), "session_id": sid, "hook_event_name": "SessionStart",
+            "source": "startup", "transcript_path": None, "permission_mode": "default",
+        })
+    return root / ".rat/audit"
+
+
+def _native_spawn_snapshot(root):
+    return {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in (root / ".rat").rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("case", [
+    "foreign", "phase", "same-phase-other-skill", "child", "legacy",
+    "invalid-owner", "unowned-loop", "completed", "busy", "missing-audit", "replay",
+])
+def test_native_orchestrator_spawn_refusal_preserves_context(tmp_project, case):
+    state = tmp_project / ".rat/state"
+    audit = _native_audit_sessions(tmp_project)
+    active = {"skill": "rtl-p4-rapid-impl", "owner_session_id": _NATIVE_OWNER,
+              "active": True, "all_complete": False, "iteration": 3, "pending": "fixture"}
+    if case == "invalid-owner":
+        active["owner_session_id"] = None
+    if case == "unowned-loop":
+        active.pop("owner_session_id")
+    if case == "completed":
+        active["all_complete"] = True
+    if case not in {"missing-audit", "replay"}:
+        (state / "skill-active.json").write_text(json.dumps(active))
+    manifest = state / "spawn-context.json"
+    manifest.write_text('{"fixture":"owner manifest"}')
+    lock = tmp_project / ".rat/phase-entry.lock"
+    if case == "busy":
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        os.utime(lock, (1, 1))
+    event = _native_spawn_event(tmp_project)
+    if case == "foreign":
+        event["session_id"] = _NATIVE_OTHER
+    elif case == "phase":
+        event["tool_input"]["agent_type"] = "rtl-agent-team:p5-verify-orchestrator"
+    elif case == "same-phase-other-skill":
+        event["tool_input"]["agent_type"] = "rtl-agent-team:p4-implement-orchestrator"
+    elif case == "child":
+        event["agent_id"] = _NATIVE_OTHER
+    elif case == "legacy":
+        event.update(tool_name="Agent", tool_input={
+            "subagent_type": "rtl-agent-team:p4-rtl-sanity-orchestrator", "prompt": "fixture",
+        })
+    elif case == "missing-audit":
+        event["session_id"] = "uninitialized-native-session"
+    elif case == "replay":
+        trace = audit / _NATIVE_OWNER / "trace.jsonl"
+        with trace.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"event": "spawn_start", "tool_use_id": event["tool_use_id"],
+                                     "status": "started", "agent": "p4-rtl-sanity-orchestrator",
+                                     "spawn_api": "v1"}) + "\n")
+    before = _native_spawn_snapshot(tmp_project)
+    result = run_hook(HOOKS_DIR / "rtl-spawn-context.sh", event, env={"FLOCK_TIMEOUT": "0"})
+    assert result["hookSpecificOutput"]["permissionDecision"] == "deny", result
+    assert _native_spawn_snapshot(tmp_project) == before
+    assert lock.exists() == (case == "busy")
+
+
+def test_native_spawn_correlates_in_own_session_before_refresh(tmp_project):
+    audit = _native_audit_sessions(tmp_project)
+    state = tmp_project / ".rat/state"
+    (state / "skill-active.json").write_text(json.dumps({
+        "skill": "rtl-p4-rapid-impl", "owner_session_id": _NATIVE_OWNER,
+        "active": True, "all_complete": False,
+    }))
+    event = _native_spawn_event(tmp_project)
+    spawn = HOOKS_DIR / "rtl-spawn-context.sh"
+    complete = HOOKS_DIR / "rtl-audit-spawn-complete.sh"
+    assert run_hook(spawn, event) == {"continue": True}
+    manifest = state / "spawn-context.json"
+    assert json.loads(manifest.read_text())["pipeline"]["skill_invoked"] == "rtl-p4-rapid-impl"
+    trace_a = audit / _NATIVE_OWNER / "trace.jsonl"
+    trace_b = audit / _NATIVE_OTHER / "trace.jsonl"
+    before = _native_spawn_snapshot(tmp_project)
+    response = {"hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    foreign = run_hook(complete, {**event, **response, "session_id": _NATIVE_OTHER})
+    assert "SPAWN OK" not in foreign.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert _native_spawn_snapshot(tmp_project) == before
+    # A worker in a different session may have the same call ID, but it does
+    # not refresh the shared manifest or consume the owner's pending receipt.
+    worker = _native_spawn_event(tmp_project, _NATIVE_OTHER, "rtl-coder")
+    assert run_hook(spawn, worker) == {"continue": True}
+    assert "SPAWN OK" in run_hook(complete, {**worker, **response})["hookSpecificOutput"]["additionalContext"]
+    assert trace_a.read_bytes() == before[trace_a.relative_to(tmp_project)][0]
+    assert (manifest.read_bytes(), manifest.stat().st_mtime_ns) == before[manifest.relative_to(tmp_project)]
+    assert "SPAWN OK" in run_hook(complete, {**event, **response})["hookSpecificOutput"]["additionalContext"]
+    for trace, role in [(trace_a, "p4-rtl-sanity-orchestrator"), (trace_b, "rtl-coder")]:
+        events = [json.loads(line) for line in trace.read_text().splitlines()]
+        assert [x["event"] for x in events] == ["session_start", "spawn_start", "spawn_complete"]
+        assert [x["agent"] for x in events[1:]] == [role, role]
+        assert [x["tool_use_id"] for x in events[1:]] == ["shared-call", "shared-call"]
+
+
+def test_native_completion_refuses_linked_foreign_audit(tmp_project):
+    import shutil
+
+    audit = _native_audit_sessions(tmp_project)
+    event = _native_spawn_event(tmp_project)
+    assert run_hook(HOOKS_DIR / "rtl-spawn-context.sh", event) == {"continue": True}
+    original = audit / _NATIVE_OWNER
+    foreign = audit / _NATIVE_OTHER
+    shutil.rmtree(foreign)
+    foreign.symlink_to(original, target_is_directory=True)
+    trace = original / "trace.jsonl"
+    before = trace.read_bytes()
+    response = {**event, "hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh",
+                      {**response, "session_id": _NATIVE_OTHER})
+    assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert trace.read_bytes() == before
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh", response)
+    assert "SPAWN OK" in result["hookSpecificOutput"]["additionalContext"]
+
+
+def test_native_completion_refuses_hardlinked_foreign_trace(tmp_project):
+    audit = _native_audit_sessions(tmp_project)
+    event = _native_spawn_event(tmp_project)
+    assert run_hook(HOOKS_DIR / "rtl-spawn-context.sh", event) == {"continue": True}
+    original = audit / _NATIVE_OWNER / "trace.jsonl"
+    foreign = audit / _NATIVE_OTHER / "trace.jsonl"
+    foreign.unlink()
+    os.link(original, foreign)
+    before = original.read_bytes()
+    response = {**event, "hook_event_name": "PostToolUse", "tool_response": json.dumps({
+        "agent_id": "00000000-0000-4000-8000-000000000003",
+    })}
+    lock = original.with_name("trace.jsonl.lock")
+    lock.mkdir()
+    (lock / "pid").write_text(str(os.getpid()))
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh",
+                      {**response, "session_id": _NATIVE_OTHER})
+    assert "SPAWN OK" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+    assert original.read_bytes() == before
+    assert (lock / "pid").read_text() == str(os.getpid())
+    foreign.unlink()
+    (lock / "pid").unlink()
+    lock.rmdir()
+    result = run_hook(HOOKS_DIR / "rtl-audit-spawn-complete.sh", response)
+    assert "SPAWN OK" in result["hookSpecificOutput"]["additionalContext"]
+
+
+def test_session_end_and_reopen_retention(tmp_project):
+    hook = HOOKS_DIR / "rtl-audit-init.sh"
+
+    def event(sid, kind, **env):
+        return run_hook(hook, {"cwd": str(tmp_project), "session_id": sid,
+                               "hook_event_name": kind}, env=env)
+
+    event(_NATIVE_OWNER, "SessionStart")
+    audit = tmp_project / ".rat/audit"
+    owner = audit / _NATIVE_OWNER
+    assert (owner / "session-open").is_file()
+    event(_NATIVE_OWNER, "SessionEnd")
+    assert not (owner / "session-open").exists()
+    assert json.loads((owner / "trace.jsonl").read_text().splitlines()[-1])["event"] == "session_end"
+    # A resumed thread is open again, even if its SessionStart record is delayed.
+    event(_NATIVE_OWNER, "SessionStart")
+    event(_NATIVE_OTHER, "SessionStart", AUDIT_MAX_SESSIONS="1")
+    assert (owner / "session-open").is_file()
+    event(_NATIVE_OWNER, "SessionEnd")
+    event(_NATIVE_OTHER, "SessionStart", AUDIT_MAX_SESSIONS="1")
+    assert not owner.exists()
+    assert (audit / _NATIVE_OTHER / "session-open").is_file()

@@ -186,12 +186,8 @@ regression comparison meaningless. Using `clk_i` or `data_i` in performance coun
 
 ## Performance Monitor Naming Conventions
 
-Performance monitor instrumentation and testbenches MUST follow project conventions (CLAUDE.md):
-- Signal references: `i_` prefix for inputs, `o_` prefix for outputs (e.g., `i_valid`, `o_stall`)
-- Clock: `clk` (single domain) or `{domain}_clk` (multiple domains, e.g., `sys_clk`) — NOT `clk_i`
-- Reset: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`) — NOT `rst_ni`
-- Performance counter instances: `u_` prefix (e.g., `u_perf_counter`)
-- Use `logic` for all signal declarations (NOT `reg`/`wire`)
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+Performance counter names and legal signal declarations follow approved project style; RAT defaults include `u_perf_counter` and `logic`.
 
 ## Escalation & Stop Conditions
 
@@ -201,7 +197,7 @@ Performance monitor instrumentation and testbenches MUST follow project conventi
 
 ## Final Checklist
 
-- [ ] Performance monitors use correct signal names (`i_`/`o_` prefix, `sys_clk`)
+- [ ] Performance monitors use actual DUT signal names and domain clocks
 - [ ] Deterministic performance vectors used
 - [ ] sim/{module}/*_perf.json written for all modules
 - [ ] RTL vs BFM comparison done per metric
@@ -211,5 +207,5 @@ Performance monitor instrumentation and testbenches MUST follow project conventi
 
 Performance vectors should stress maximum throughput (back-to-back `i_valid` high, no gaps).
 Also run a stall-stress vector (frequent `o_ready` deassertion) to expose stall handling bugs.
-Use `$time` with `sys_clk` edges for cycle-accurate measurement in SV testbenches.
+Use `$time` with the actual domain clock edges for cycle-accurate measurement in SV testbenches.
 <!-- RAT_POLICIES_END -->

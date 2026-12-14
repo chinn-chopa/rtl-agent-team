@@ -1,13 +1,24 @@
 """Codex patch events go through the same RTL verification gate as Claude edits."""
 
+import json
+import subprocess
+
 from tests.conftest import HOOKS_DIR, run_hook
 
 
 def patch_event(project, event, patch):
-    return run_hook(HOOKS_DIR / "rtl-edit-tracker.sh", {
+    payload = {
         "cwd": str(project), "session_id": "codex", "tool_use_id": "patch-1",
         "hook_event_name": event, "tool_name": "apply_patch", "tool_input": {"command": patch},
-    })
+    }
+    result = subprocess.run(
+        ["sh", str(HOOKS_DIR / "rtl-edit-tracker.sh")],
+        input=json.dumps(payload), capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    output = json.loads(result.stdout)
+    assert output.get("continue") is True, output
+    return output
 
 
 def test_multifile_patch_tracks_changes_and_blocks_stop(tmp_project):
@@ -51,6 +62,7 @@ def test_multifile_patch_tracks_changes_and_blocks_stop(tmp_project):
     tracked = (state / "rtl-modified-files.txt").read_text().splitlines()
     assert set(tracked) == {"rtl/dut.sv", "rtl/helper.v", "rtl/old name.sv", "rtl/new name.sv", "rtl/removed.v"}
     assert not (state / "rtl-verify-waiver").exists()
+    assert (state / "p5a-rtl-changed").is_file(), "P5A freshness survives verification receipt retirement"
     stop = run_hook(HOOKS_DIR / "rtl-verify-stop-gate.sh", {"cwd": str(tmp_project)})
     assert stop["decision"] == "block"
     for name in ("rtl/dut.sv", "rtl/helper.v", "rtl/new name.sv"):

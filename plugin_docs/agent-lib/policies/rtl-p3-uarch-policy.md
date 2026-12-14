@@ -102,7 +102,11 @@ Three sub-gates in order — executable procedure owned by p3-uarch-orchestrator
   `reviews/phase-3-uarch/clock-architecture-review.md` and concrete fixes to
   `docs/phase-3-uarch/clock-domain-map.md`.
 
-## Signal Naming Conventions (MANDATORY — flow to RTL)
+## Signal Naming Conventions (Project Priority — flow to RTL)
+
+Use the approved project RTL naming and coding style (read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set; see the `systemverilog` skill). RAT defaults apply only where the project has no approved convention. Preserve approved interfaces and behavior; do not rename existing RTL solely to match RAT. Resolve material conflicts before modifying interfaces. Configured lint, functional and semantic verification remain required.
+
+The following are RAT fallback examples only:
 
 - Inputs: `i_` prefix (NOT `_i` suffix)
 - Outputs: `o_` prefix (NOT `_o` suffix)
@@ -180,7 +184,7 @@ The review records unvalidated assumptions in `docs/phase-3-uarch/wonder-log.md`
 - [ ] Protocol Assignment Rules satisfied (incl. domain-consult when non-obvious)
 - [ ] Storage Selection Criteria satisfied (type decision + rationale; per-instance SRAM spec)
 - [ ] Bus Width Parameterization Rule satisfied
-- [ ] Signal Naming Conventions enforced
+- [ ] Applicable project naming conventions and approved interface names preserved
 - [ ] BFM Validation Requirements satisfied (G4a/G4b/G4c all PASS)
 - [ ] Zero-Opens Invariant holds
 - [ ] Open Resolution Protocol completed (all OPEN-2-* resolved)
