@@ -167,7 +167,9 @@ try:
                  and related[0].get("agent") == event["agent"]
                  and related[0].get("spawn_api") == event["spawn_api"]
                  and related[0].get("requested_task_name", "")
-                     == event.get("requested_task_name", ""))
+                     == event.get("requested_task_name", "")
+                 and all(related[0].get(key) == event.get(key) for key in (
+                     "requested_role_body_sha256", "requested_message_sha256")))
     sys.exit(0 if valid else 1)
 except (OSError, KeyError, TypeError, ValueError, AttributeError):
     sys.exit(1)

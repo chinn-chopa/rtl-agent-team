@@ -410,10 +410,12 @@ jsonu_session_id() {
 
 # Decode an Agent or Codex V1/V2 spawn_agent hook without mixing their schemas.
 # Native events require explicit tool identity, session/call correlation and a
-# namespaced role inside tool_input. A native completion must carry the actual
-# JSON-text success result. Legacy Agent/flat fixtures retain their old route.
+# namespaced role or an explicit Codex V2 role-body handoff inside tool_input.
+# A native completion must carry the actual JSON-text success result.
+# Legacy Agent/flat fixtures retain their old route.
 # Outputs SPAWN_MODE, SPAWN_ROLE (short name), SPAWN_MESSAGE, SPAWN_CALL_ID
-# SPAWN_API, SPAWN_REQUEST_TASK, SPAWN_AGENT_ID and SPAWN_TASK_NAME.
+# SPAWN_API, SPAWN_REQUEST_TASK, SPAWN_AGENT_ID, SPAWN_TASK_NAME and
+# SPAWN_HANDOFF_AUDIT (optional JSON fields for the requested handoff).
 # Returns nonzero for unrelated or invalid events.
 # These output variables are consumed by the two hooks that source this file.
 # shellcheck disable=SC2034
@@ -426,16 +428,42 @@ jsonu_spawn_event() {
   SPAWN_REQUEST_TASK=""
   SPAWN_AGENT_ID=""
   SPAWN_TASK_NAME=""
+  SPAWN_HANDOFF_AUDIT=""
   _JSE_TOOL=$(jsonu_get_root_string "$1" "tool_name")
   case "$_JSE_TOOL" in
     spawn_agent)
       [ "$JSONU_PARSER_MODE" != sed ] || return 1
       _JSE_PY=$(jsonu_python) || return 1
       _JSE_DATA=$(printf '%s' "$1" | "$_JSE_PY" -c '
+import hashlib
 import json
 import re
 import sys
 import uuid
+from pathlib import Path
+
+
+def role_body_handoff(message, requested_task, roles_dir):
+    message = message.replace("\r\n", "\n")
+    header, newline, handoff = message.partition("\n")
+    match = re.fullmatch(r"RAT-ROLE: rtl-agent-team:([a-z0-9][a-z0-9-]*)", header)
+    if not newline or not match:
+        raise ValueError("missing RAT role header")
+    role = match[1]
+    task_prefix = "rat_" + role.replace("-", "_")
+    if not re.fullmatch(task_prefix + r"(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?", requested_task):
+        raise ValueError("RAT task name does not match the requested role")
+    source = (roles_dir / (role + ".md")).read_text(encoding="utf-8")
+    _, boundary, body = source.partition("\n---\n")
+    body = body.strip("\n")
+    if not source.startswith("---\n") or not boundary or not body:
+        raise ValueError("missing installed RAT role body")
+    prefix = body + "\n\nRAT-TASK:\n"
+    if not handoff.startswith(prefix) or not handoff[len(prefix):].strip():
+        raise ValueError("RAT handoff requires the installed role body and a task")
+    fields = {"requested_role_body_sha256": hashlib.sha256(body.encode()).hexdigest(),
+              "requested_message_sha256": hashlib.sha256(message.encode()).hexdigest()}
+    return "rtl-agent-team:" + role, "," + json.dumps(fields)[1:-1]
 
 try:
     event = json.load(sys.stdin)
@@ -444,13 +472,10 @@ try:
     session = event["session_id"]
     call = event["tool_use_id"]
     tool = event["tool_input"]
-    role = tool["agent_type"]
     message = tool["message"]
     if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}", session) or session.endswith("."):
         sys.exit(1)
     if not isinstance(call, str) or not re.fullmatch(r"[\x21-\x7e]{1,256}", call):
-        sys.exit(1)
-    if not isinstance(role, str) or not re.fullmatch(r"rtl-agent-team:[a-z0-9][a-z0-9-]*", role):
         sys.exit(1)
     if not isinstance(message, str):
         sys.exit(1)
@@ -462,11 +487,18 @@ try:
                 or not re.fullmatch(r"[a-z0-9_]+", requested_task)
                 or requested_task == "root" or tool.get("fork_context") is not None):
             sys.exit(1)
+    handoff_audit = ""
+    if api == "v2" and "agent_type" not in tool:
+        role, handoff_audit = role_body_handoff(message, requested_task, Path(sys.argv[2]))
+    else:
+        role = tool["agent_type"]
+        if not isinstance(role, str) or not re.fullmatch(r"rtl-agent-team:[a-z0-9][a-z0-9-]*", role):
+            sys.exit(1)
     agent_id = ""
     task_name = ""
     if sys.argv[1] == "PostToolUse":
         response = json.loads(event["tool_response"])
-        if not isinstance(response, dict):
+        if not isinstance(response, dict) or "error" in response:
             sys.exit(1)
         if api == "v2":
             task_name = response["task_name"]
@@ -482,10 +514,11 @@ try:
                 sys.exit(1)
     print(json.dumps({"role": role, "message": message, "call": call,
                       "api": api, "requested_task": requested_task,
-                      "agent_id": agent_id, "task_name": task_name}))
-except (KeyError, TypeError, ValueError, AttributeError):
+                      "agent_id": agent_id, "task_name": task_name,
+                      "handoff_audit": handoff_audit}))
+except (OSError, KeyError, TypeError, ValueError, AttributeError):
     sys.exit(1)
-' "$2" 2>/dev/null) || return 1
+' "$2" "$SCRIPT_DIR/../agents" 2>/dev/null) || return 1
       _JSE_ROLE=$(jsonu_get_root_string "$_JSE_DATA" "role")
       SPAWN_MESSAGE=$(jsonu_get_root_string "$_JSE_DATA" "message")
       SPAWN_CALL_ID=$(jsonu_get_root_string "$_JSE_DATA" "call")
@@ -493,6 +526,7 @@ except (KeyError, TypeError, ValueError, AttributeError):
       SPAWN_REQUEST_TASK=$(jsonu_get_root_string "$_JSE_DATA" "requested_task")
       SPAWN_AGENT_ID=$(jsonu_get_root_string "$_JSE_DATA" "agent_id")
       SPAWN_TASK_NAME=$(jsonu_get_root_string "$_JSE_DATA" "task_name")
+      SPAWN_HANDOFF_AUDIT=$(jsonu_get_root_string "$_JSE_DATA" "handoff_audit")
       SPAWN_MODE="native-spawn"
       ;;
     Agent|"")

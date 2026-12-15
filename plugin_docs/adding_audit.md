@@ -71,6 +71,21 @@ Agents annotate key decision moments with structured tags:
   points. If Python, the lock or physical checks are unavailable, defer the
   audit operation rather than bypassing coordination.
 
+### Передача роли в Codex v2
+
+PreToolUse сверяет имя задачи и тело роли из запроса с активным пакетом и применяет
+штатные проверки владельца фазы и подготовки контекста. PostToolUse
+связывает успешный ответ с записью PreToolUse в той же сессии по
+`tool_use_id`, роли, имени задачи и двум отпечаткам запроса. Поля
+`requested_role_body_sha256` и `requested_message_sha256` используют
+UTF-8 и переводы строк LF. `task_name` содержит фактический канонический
+путь из ответа Codex. При наличии `agent_type` действует явная маршрутизация
+по этому полю.
+
+`spawn_complete` фиксирует успешный запуск. Приёмка работы дочернего
+агента требует отдельно наблюдать полученное им сообщение и его итоговый
+результат по тому же каноническому пути. [Формат передачи роли](../runtime/phase-dispatch.md)
+
 ## Design Decisions
 
 1. **Always-on**: No opt-in required. Disk managed via session pruning.
