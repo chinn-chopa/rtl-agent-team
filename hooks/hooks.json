@@ -24,7 +24,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rtl-audit-init.sh\"",
-            "timeout": 3
+            "timeout": 10
           },
           {
             "type": "command",
@@ -193,12 +193,12 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rtl-verify-stop-gate.sh\"",
-            "timeout": 3
+            "timeout": 10
           },
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rtl-p6-cascade-gate.sh\"",
-            "timeout": 3
+            "timeout": 10
           },
           {
             "type": "command",
@@ -208,7 +208,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/rtl-coverage-exclusion-gate.sh\"",
-            "timeout": 3
+            "timeout": 10
           },
           {
             "type": "command",

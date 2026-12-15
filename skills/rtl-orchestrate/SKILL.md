@@ -653,6 +653,7 @@ Internal routing reference skill (`rtl-orchestrate`) is non-user-invocable and s
 
 ## Agent dispatch
 Resolve worker tiers using `{plugin_root}/runtime/model-selection.md` for the active host. Inherit the session model when no suitable ID is available.
+Если `spawn_agent` в Codex v2 не предоставляет `agent_type`, передавай роль по контракту из `{plugin_root}/runtime/phase-dispatch.md`.
 Phase owners use `{plugin_root}/runtime/phase-dispatch.md` for project-enabled or explicitly requested Codex reviews.
 
 ## Core Design Principles

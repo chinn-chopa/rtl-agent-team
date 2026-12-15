@@ -31,23 +31,21 @@ CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd in
 
 if [ "$AUDIT_EVENT" = SessionEnd ]; then
   END_SESSION=$(jsonu_get_root_string "$INPUT" session_id)
-  if [ -n "$END_SESSION" ]; then
-    audit_end_session "$CWD" "$END_SESSION" >/dev/null || true
+  if ! audit_end_session "$CWD" "$END_SESSION" >/dev/null; then
+    printf '%s\n' '[RAT audit] SessionEnd could not record completion; session remains open.' >&2
+    exit 1
   fi
   printf '{"continue":true}'
   exit 0
 fi
 
 # Initialize session and prune old sessions
-if audit_init_session "$CWD"; then
-  audit_prune "$CWD" "$AUDIT_MAX_SESSIONS"
-
-  SESSION_ID=$(audit_session_id "$CWD")
-  # Log session start event
-  audit_trace_append "$CWD" \
-    "{\"event\":\"session_start\",\"agent\":\"system\",\"detail\":\"Audit session initialized: ${SESSION_ID}\",\"status\":\"started\"}" \
-    >/dev/null
+if ! audit_init_session "$CWD" ||
+   ! audit_trace_append "$CWD" '{"event":"session_start","agent":"system","status":"started"}' >/dev/null; then
+  printf '%s\n' '[RAT audit] SessionStart could not initialize the audit trace.' >&2
+  exit 1
 fi
+audit_prune "$CWD" "$AUDIT_MAX_SESSIONS"
 
 # Minimal valid SessionStart JSON to satisfy hook output schema
 # (hookEventName is required by Claude Code's hook output validator).

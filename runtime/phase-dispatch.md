@@ -1,4 +1,28 @@
-# Optional Codex cross-review
+# Делегирование роли через Codex v2
+
+Если в схеме `spawn_agent` отсутствует `agent_type`, прочитай
+`agents/<role>.md` из активного пакета RAT. Удали метаданные между
+первыми двумя строками `---` и только переводы строк по краям тела роли.
+Сформируй `task_name` из `rat_` и имени роли с заменой дефисов на
+подчёркивания. Для нескольких задач одной роли добавь суффикс
+`__<instance>`, например `rat_rtl_coder__fifo_write`. Суффикс состоит из
+групп строчных латинских букв и цифр, разделённых подчёркиваниями.
+
+Передай в `message` полный текст роли и непустое задание в таком формате:
+
+```text
+RAT-ROLE: rtl-agent-team:rtl-coder
+<полное тело agents/rtl-coder.md после метаданных>
+
+RAT-TASK:
+<задача дочернему агенту>
+```
+
+Дождись результата дочернего агента по каноническому пути из ответа
+`spawn_agent`. `[SPAWN OK]` подтверждает создание агента. При наличии
+`agent_type` используй штатный маршрут по этому полю.
+
+## Optional Codex cross-review
 
 At a phase handoff, the phase owner runs one independent Codex review of the
 completed deliverables when enabled. A direct request for the review skill

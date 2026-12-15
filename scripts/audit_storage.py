@@ -2,6 +2,7 @@
 """Physical target checks and conservative audit retention under the storage lock."""
 
 import json
+from itertools import chain
 from pathlib import Path
 import os
 import shutil
@@ -133,9 +134,18 @@ def main(args):
         if len(args) % 2 != 1:
             return 1
         for kind, name in zip(args[1::2], args[2::2]):
-            if kind not in ("d", "f"):
+            if kind not in ("d", "f", "t"):
                 return 1
-            physical(Path(name), directory=kind == "d", missing=True)
+            path = Path(name)
+            physical(path, directory=kind == "d", missing=kind != "t")
+            if kind == "t":
+                with path.open(encoding="utf-8") as rows:
+                    first = rows.readline()
+                    if not first or not all(
+                        line.endswith("\n") and isinstance(json.loads(line), dict)
+                        for line in chain((first,), rows)
+                    ):
+                        return 1
         return 0
     if args[0] == "prune":
         return prune(Path(args[1]), args[2], int(args[3]), int(args[4]) * 1024 * 1024)
