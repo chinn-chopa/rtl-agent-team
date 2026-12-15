@@ -160,21 +160,30 @@ class TestHookRuntimeContract:
                     assert isinstance(timeout, int)
                     assert 1 <= timeout <= 10
 
-    def test_python_heavy_stop_gates_get_ten_seconds(self, hooks):
-        # In python parser mode the skill completion gate and stop-gate.sh each start python
-        # about two dozen times on a blocking Stop, and a Stop hook that times out fails open.
-        # Direct expansion runs both skill hooks sequentially, including parser work.
-        # Edit tracker walks and hashes project HDL on Bash tool calls; a PreToolUse timeout
-        # would fail open on PostToolUse.
-        slow = {"rtl-skill-completion-gate.sh", "stop-gate.sh", "rtl-skill-expansion.sh", "rtl-edit-tracker.sh"}
+    def test_measured_slow_hooks_get_ten_seconds_by_event(self, hooks):
+        # На Windows инициализация аудита и несколько Stop-проверок превысили 3 с.
+        # SessionEnd и оба обработчика Agent сохраняют отдельный бюджет 3 с.
+        slow = {
+            ("UserPromptExpansion", "rtl-skill-expansion.sh"),
+            ("SessionStart", "rtl-audit-init.sh"),
+            ("PreToolUse", "rtl-edit-tracker.sh"),
+            ("PostToolUse", "rtl-edit-tracker.sh"),
+            ("PostToolUseFailure", "rtl-edit-tracker.sh"),
+            ("Stop", "rtl-verify-stop-gate.sh"),
+            ("Stop", "rtl-p6-cascade-gate.sh"),
+            ("Stop", "rtl-skill-completion-gate.sh"),
+            ("Stop", "rtl-coverage-exclusion-gate.sh"),
+            ("Stop", "stop-gate.sh"),
+        }
         timeouts = {}
-        for event_entries in hooks["hooks"].values():
+        for event, event_entries in hooks["hooks"].items():
             for entry in event_entries:
                 for hook in entry.get("hooks", []):
                     script = re.search(r"/hooks/([a-z0-9-]+\.sh)", hook["command"]).group(1)
-                    timeouts.setdefault(script, set()).add(hook["timeout"])
-        assert {s: t for s, t in timeouts.items() if s in slow} == {s: {10} for s in slow}
-        assert all(t == {3} for s, t in timeouts.items() if s not in slow), timeouts
+                    timeouts.setdefault((event, script), set()).add(hook["timeout"])
+        assert slow <= timeouts.keys()
+        for event_and_script, actual in timeouts.items():
+            assert actual == ({10} if event_and_script in slow else {3}), event_and_script
 
 
 def _hooks_resolving_rat_dir() -> list:
