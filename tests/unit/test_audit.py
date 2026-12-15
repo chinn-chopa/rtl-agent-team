@@ -1107,3 +1107,26 @@ def test_session_end_and_reopen_retention(tmp_project):
     event(_NATIVE_OTHER, "SessionStart", AUDIT_MAX_SESSIONS="1")
     assert not owner.exists()
     assert (audit / _NATIVE_OTHER / "session-open").is_file()
+
+
+@pytest.mark.parametrize("trace_content", [None, "{broken\n"])
+def test_session_end_reports_incomplete_trace_and_keeps_open_receipt(tmp_project, trace_content):
+    session = tmp_project / ".rat/audit" / _NATIVE_OWNER
+    session.mkdir(parents=True)
+    marker = session / "session-open"
+    marker.touch()
+    trace = session / "trace.jsonl"
+    if trace_content is not None:
+        trace.write_text(trace_content, encoding="utf-8")
+
+    outcome = run_hook(HOOKS_DIR / "rtl-audit-init.sh", {
+        "cwd": str(tmp_project), "session_id": _NATIVE_OWNER, "hook_event_name": "SessionEnd",
+    })
+
+    assert outcome.get("rc") == 1
+    assert "session remains open" in outcome["stderr"]
+    assert marker.is_file()
+    if trace_content is None:
+        assert not trace.exists()
+    else:
+        assert trace.read_text(encoding="utf-8") == trace_content

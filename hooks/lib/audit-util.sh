@@ -136,9 +136,8 @@ audit_end_session() (
   _AES_SESSION="$_AUDIT_DIR/$_AES_ID"
   _audit_check_paths d "$_AES_SESSION" f "$_AES_SESSION/trace.jsonl" \
     f "$_AES_SESSION/session-open" || return 1
-  [ -f "$_AES_SESSION/trace.jsonl" ] || return 1
   _audit_append_locked "$_AES_SESSION" \
-    '{"event":"session_end","agent":"system","status":"completed"}' "" >/dev/null || return 1
+    '{"event":"session_end","agent":"system","status":"completed"}' session-end >/dev/null || return 1
   rm -f "$_AES_SESSION/session-open"
 )
 
@@ -206,7 +205,9 @@ _audit_append_locked() {
   _audit_check_paths d "$_ATA_SESSION" f "$_ATA_TRACE" d "$_ATA_TRACE.lock" || return 1
   mkdir -p "$_ATA_SESSION" || return 1
   acquire_lock "$_ATA_TRACE" strict || return 1
-  if ! _audit_check_paths f "$_ATA_TRACE" || { [ "$_ATA_MODE" = native-spawn ] &&
+  _ATA_TRACE_KIND=f
+  [ "$_ATA_MODE" != session-end ] || _ATA_TRACE_KIND=t
+  if ! _audit_check_paths "$_ATA_TRACE_KIND" "$_ATA_TRACE" || { [ "$_ATA_MODE" = native-spawn ] &&
        ! _audit_native_spawn_transition "$_ATA_TRACE" "$_ATA_JSON"; }; then
     release_lock "$_ATA_TRACE"
     return 1
