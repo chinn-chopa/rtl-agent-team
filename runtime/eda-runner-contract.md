@@ -324,9 +324,58 @@ evidence. The standard evidence classifier, tracked-source and failed-case
 rerun rules are retained.
 
 Run-only, free-form tool/simulation flag strings, DPI/C++ harnesses, other
-simulators, filelist library directives, experiment ownership, shell setup and
-remote backends are explicitly outside this slice. Native replay is represented
-by the actual recorded argv/cwd and inputs, not generated POSIX replay scripts.
+simulators, filelist library directives, shell setup and remote backends are
+explicitly outside this slice. Native Icarus accepts RAT_EXPERIMENT_ID:
+project-relative output paths map beneath experiment/<id>/ (explicit paths
+already beneath that experiment are preserved). A native Python owner holds
+the existing portable kernel lock from namespace preparation through evidence
+publication. Persistent lock files live in experiment/.rat-locks, keyed by
+case-folded ID; do not remove or replace them. Linked/reparse and reserved
+directory components are rejected. Each invocation still uses fresh run
+directories. Managed native output paths (including raw run logs, verify-run
+summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
+without ownership, including through an existing directory junction. This
+guards the runner's declared writes, not arbitrary trusted tool or project
+code or concurrent external filesystem changes.
+
+Native ownership persists an atomic state receipt next to the lock, recording
+the owner PID, process identity, host and directory generation (volume, file
+index, creation time). Receipts require a matching plain directory at every
+transition; missing, malformed, old-schema and foreign-host receipts do not
+authorize existing namespaces. Before starting any tool it records
+"executing"; only a normal return from the Job Object runner (confirmed empty
+process tree) restores "active". After the adapter finishes its evidence or
+report lifecycle normally, it publishes "drained". Nonzero tool exit with
+confirmed process-tree termination is safe for cleanup; interrupted ownership
+or uncertain termination is not. Releasing the lock or observing a dead PID
+alone does not establish a drain receipt.
+
+For a local Windows workspace, clean --local --experiment <id> or
+clean --local --all takes the same persistent per-ID lock and deletes only a
+plain directory with a valid drained receipt. Busy, unknown and uncertain
+namespaces are preserved, reported and return status 3 (other drained IDs
+can still be cleaned). The lock file survives cleanup without replacement. Only after successful
+deletion is the receipt atomically changed to "removed", with no directory
+generation. A drained ID can be reused only with its original directory; a
+removed ID must create its directory exclusively under the lock. A stale
+drain receipt never authorizes a replacement namespace.
+Existing namespaces without a native receipt and aborted owners cannot be
+reused automatically. On native Windows with a local/auto backend,
+`recover --root <project> --experiment <id>` explicitly recovers a stranded
+"active" receipt: after acquiring the same persistent lock, it validates the
+receipt and directory generation and changes only the receipt to "drained".
+An active receipt positively excludes an outstanding native tool invocation
+under the ownership protocol. An already drained receipt is an idempotent
+success. Recovery does not delete results, resume the interrupted campaign,
+or publish verification evidence. Unknown, replaced, removed or "executing"
+namespaces are not recovered by this command. Choose a fresh ID if the
+process-tree drain cannot be established; there is no force-delete or
+age-based override. POSIX local cleanup preserves
+.rat-locks and its associated native IDs; simultaneous mixed-host writers
+are not supported.
+
+Native replay is represented by the actual recorded argv/cwd and inputs,
+not generated POSIX replay scripts.
 No change is made to POSIX replay or run-only behavior. The separate Windows
 CI job installs the native Icarus package from MSYS2 UCRT64 and executes
 synthetic HDL positive, mutation, compile-only, invalid-HDL and installed
@@ -348,7 +397,10 @@ with actual argv and termination. The summary is read from the complete log,
 not the best-effort console mirror. Native lint never creates functional
 verification evidence or clears tracked RTL. POSIX lint behavior is unchanged.
 Other linters, waiver/script options, filelist library directives, shell setup,
-remote backends and experiments are explicitly unsupported in this slice.
+remote backends are explicitly unsupported in this slice. Slang accepts
+RAT_EXPERIMENT_ID using the same persistent per-ID lock and output mapping
+as native Icarus; it holds ownership through receipt publication and summary
+generation, without publishing functional verification evidence.
 The Windows Icarus CI job additionally downloads the official slang v12.2
 Windows x86-64 archive, verifies its pinned SHA-256 before extraction and
 execution, and runs real semantic lint positive/negative, strict/TB,
@@ -356,6 +408,13 @@ unsupported-route and installed-template tests. It does not install slang on
 the user's PC or change ADT's tool requirements.
 
 ### Native Windows run_regression.sh — cocotb 2.1 / Icarus
+
+Native cocotb campaigns accept RAT_EXPERIMENT_ID through the same persistent
+per-ID lock and output mapping as native Icarus and Slang. Ownership spans the
+whole campaign, including compile, all seeds, reports, and functional
+verification evidence publication. Failed-case identity and exact rerun
+requirements do not change; the original and installed runner paths remain
+separately bound.
 
 Native Windows requires an explicit input contract, not an implicit conversion
 of the project's Makefile. For example, from Git Bash in a RAT project:
@@ -391,3 +450,27 @@ The CI job installs pinned cocotb 2.1.0 only on the test runner and exercises
 real native Icarus cosimulation, negative RTL and seed cases, XML deletion,
 and the managed installed wrapper. No ADT runtime or installation policy
 changes.
+
+### Native Windows CI qualification
+
+CI tests the exact source SHA (PR head or push/dispatch SHA), not an implicit
+PR merge ref. Mergeability and integrated-candidate CI remain separate gates.
+CPython 3.14 is shared by the Windows contracts and three independent native
+EDA matrix jobs (Icarus, Slang and cocotb 2.1.0), with fail-fast disabled.
+Linux retains the 3.9/3.12/3.14 matrix without fail-fast, and macOS and the
+existing POSIX runtime and template checks remain. Each native EDA job must
+execute all selected tests; a skipped test, empty report, or nonzero pytest
+exit is a failure. Artifacts retain the checkout SHA, runtime/tool versions,
+JUnit and selected synthetic fixture logs/receipts when available, with
+run/attempt/source-specific names. Icarus is still installed from the rolling
+MSYS2 repository; recording its version is not an immutable toolchain pin.
+
+The ci-gate job requires success from all mandatory job groups. Runtime-contracts
+may skip on an ordinary branch push; macOS may skip only on a feature-branch
+push (not the repository default branch or adt/stable). PR, tag and manual
+runs require both. This avoids duplicate macOS allocations for feature
+pushes with an open PR, without accepting a macOS failure, cancellation
+or unexpected skip on a required event. This is a workflow gate, not a
+change to repository branch-protection settings. A cancelled workflow is
+not qualification. Native EDA tests execute synthetic projects, not a live
+Codex session.

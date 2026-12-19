@@ -80,7 +80,7 @@ Do NOT proceed to Phase 6.
 - rtl-critic: functional coverage matrix (every requirement traced to RTL). Any MISSING → FAIL
   - Code quality: proper FSM, no latches, clean reset
   - Synthesizability: no non-synth constructs
-  - Convention: i_/o_, {domain}_clk, logic only
+  - Convention: approved project style and interface names (RAT fallback only if absent)
   - Save: `reviews/phase-4-rtl/functional-completeness.md`, `reviews/phase-4-rtl/design-review.md`
 - lint-checker: zero errors, warnings reviewed
   - Save: `reviews/phase-4-rtl/lint-report.md`
@@ -169,7 +169,9 @@ After each successful feedback fix:
 
 ## Coding Convention Summary
 
-All phases must enforce:
+Use the approved project RTL naming and coding style (read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set; see the `systemverilog` skill). RAT defaults apply only where the project has no approved convention. Preserve approved interfaces and behavior; do not rename existing RTL solely to match RAT. Resolve material conflicts before modifying interfaces. Configured lint, functional and semantic verification remain required.
+
+RAT style defaults only where no project rule applies:
 - Port prefix: `i_`, `o_`, `io_` (NOT suffix). Clock/reset exempt
 - Clock: `clk` (single) or `{domain}_clk` (multiple). Reset: `rst_n` or `{domain}_rst_n`
 - `logic` only (no `reg`/`wire`), `always_ff`/`always_comb`, ANSI port style

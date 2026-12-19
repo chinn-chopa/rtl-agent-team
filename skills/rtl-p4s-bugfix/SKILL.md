@@ -50,7 +50,7 @@ in the rtl-p4s-bugfix-policy skill (loaded via the orchestrator's skills: field)
 ## Execution
 
 Task(subagent_type="rtl-agent-team:p4s-bugfix-orchestrator",
-     prompt="Execute RTL bug fix cycle. Bug description: $ARGUMENTS")
+     prompt="Execute RTL bug fix cycle; preserve approved interfaces and apply project style (RAT fallback only if absent). Bug description: $ARGUMENTS")
 
 Do not perform any work directly.
 The orchestrator agent manages the full analyze → fix → lint → TB → simulation cycle.

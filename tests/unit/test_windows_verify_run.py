@@ -243,3 +243,14 @@ def test_ambiguous_executable_path_is_refused(project, spelling):
     assert "invalid Windows executable path" in result.stderr
     assert not (project / "launched").exists()
     assert not index(project).exists()
+
+
+def test_unowned_verify_run_cannot_write_experiment_summary(project):
+    runner = script(project, "from pathlib import Path\nPath('executed').touch()\n"
+                             "print('RAT_SIM_PASS')\n")
+    summary = project / "experiment/trial-1/summary.log"
+    result = verify(project, sys.executable, runner.name, options=("--log", str(summary)))
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (project / "executed").exists()
+    assert not (project / "experiment").exists()
+    assert not index(project).exists()

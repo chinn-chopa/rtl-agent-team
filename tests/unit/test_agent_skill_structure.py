@@ -1526,10 +1526,10 @@ class TestRuleTemplateCount:
 
 
 class TestNamingConventionConsistency:
-    """Port naming convention (i_/o_/io_) must be consistent across rules and key producers."""
+    """Keep RAT fallback examples and the project-priority contract consistent."""
 
     def test_port_prefix_in_coding_conventions(self):
-        """Coding conventions rule template must enforce i_/o_/io_ prefix."""
+        """Coding conventions rule template documents the original RAT fallback."""
         rule_file = SKILLS_DIR / "rat-init-project" / "templates" / "rules" / "rtl-coding-conventions.md"
         if not rule_file.exists():
             pytest.skip("Rule template not found")
@@ -1538,7 +1538,7 @@ class TestNamingConventionConsistency:
             "Coding conventions must enforce i_/o_ port prefix"
 
     def test_port_prefix_in_systemverilog_skill(self):
-        """SystemVerilog convention skill must enforce same prefix."""
+        """SystemVerilog convention skill documents the original RAT fallback."""
         content = read_contract(SKILLS_DIR / "systemverilog" / "SKILL.md")
         assert "i_" in content and "o_" in content, \
             "SystemVerilog skill must enforce i_/o_ port prefix"
@@ -1547,6 +1547,30 @@ class TestNamingConventionConsistency:
         content = read_contract(CLAUDE_MD)
         assert "i_" in content and "o_" in content, \
             "CLAUDE.md must document i_/o_ port prefix convention"
+
+    @pytest.mark.parametrize("relative", [
+        "skills/systemverilog/SKILL.md",
+        "skills/rtl-orchestrate/SKILL.md",
+        "skills/rtl-lint-check/SKILL.md",
+        "skills/rat-init-project/templates/rules/rtl-coding-conventions.md",
+        "agents/rtl-coder.md",
+        "agents/uarch-designer.md",
+        "agents/rtl-critic.md",
+        "agents/code-quality-reviewer.md",
+        "agents/p4s-refactor-orchestrator.md",
+        "agents/p5s-cdc-orchestrator.md",
+        "agents/p5s-func-verify-orchestrator.md",
+        "agents/p5s-protocol-orchestrator.md",
+        "agents/p5s-sva-orchestrator.md",
+        "agents/p5s-uvm-orchestrator.md",
+        "agents/p5s-perf-orchestrator.md",
+    ])
+    def test_runtime_consumer_documents_project_selection(self, relative):
+        """Guard project-priority instructions in actual consumed artifacts."""
+        content = read_contract(SKILLS_DIR.parent / relative)
+        assert "project.rtl_style" in content
+        assert "RAT" in content
+        assert "project" in content
 
 
 class TestTutorialSkillRename:

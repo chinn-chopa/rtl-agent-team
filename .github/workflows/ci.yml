@@ -7,23 +7,32 @@ jobs:
     # Pinned: setup-python publishes builds per image, and a newer image may lack the 3.9 floor.
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         # The floor (scripts/rat_compat.py MIN_PYTHON), a middle and the newest version.
         python-version: ['3.9', '3.12', '3.14']
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r tests/requirements-test.txt
       - run: python -m pytest tests/unit/ -x -q
   test-macos:
+    # Feature pushes get their macOS coverage on the PR; preserve release/default-branch and manual runs.
+    if: ${{ github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch || github.ref_name == 'adt/stable' }}
     # The paths Linux CI never runs: macOS /bin/bash 3.2 (also /bin/sh there) and /usr/bin/rsync
     # (openrsync on macOS 15). Stock tools go first on PATH, after setup-python's. The developer
     # tools are installed on the runner, so the install stub is covered by a faked test instead.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -39,35 +48,68 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - run: python -m pip install "pytest>=7.0"
-      - run: python -m pytest -q tests/unit/test_rat_file_lock.py tests/unit/test_portable_evidence_locks.py tests/unit/test_compute_delta.py tests/unit/test_process_identity.py tests/unit/test_windows_execution.py tests/unit/test_windows_verify_run.py tests/unit/test_cocotb_xml_evidence.py
-  test-windows-iverilog:
+      - name: Record runtime provenance
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/rat-ci" | Out-Null
+          git rev-parse HEAD | Set-Content "$env:RUNNER_TEMP/rat-ci/commit.txt"
+          python --version | Set-Content "$env:RUNNER_TEMP/rat-ci/python.txt"
+          python -m pip freeze | Set-Content "$env:RUNNER_TEMP/rat-ci/packages.txt"
+      - name: Native runtime contracts
+        run: python -m pytest -q tests/unit/test_rat_file_lock.py tests/unit/test_portable_evidence_locks.py tests/unit/test_compute_delta.py tests/unit/test_process_identity.py tests/unit/test_windows_execution.py tests/unit/test_windows_verify_run.py tests/unit/test_cocotb_xml_evidence.py --junitxml="$env:RUNNER_TEMP/rat-ci/junit.xml"
+      - name: Keep native runtime diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-contracts-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/rat-ci/
+          if-no-files-found: warn
+  test-windows-eda:
+    name: test-windows-${{ matrix.route }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [iverilog, slang, cocotb]
     steps:
       - name: Preserve shell script LF checkout
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      - name: Record runtime provenance
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/rat-ci" | Out-Null
+          git rev-parse HEAD | Set-Content "$env:RUNNER_TEMP/rat-ci/commit.txt"
+          python --version | Set-Content "$env:RUNNER_TEMP/rat-ci/python.txt"
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        if: matrix.route != 'slang'
         id: eda
         with:
           msystem: UCRT64
           update: true
           install: mingw-w64-ucrt-x86_64-iverilog
       - run: python -m pip install -r tests/requirements-test.txt
-      - name: Native Icarus simulation through Git Bash
+      - name: Prepare Icarus
+        if: matrix.route != 'slang'
         env:
           RAT_TEST_IVERILOG: ${{ steps.eda.outputs.msys2-location }}/ucrt64/bin/iverilog.exe
         run: |
-          & $env:RAT_TEST_IVERILOG -V
+          & $env:RAT_TEST_IVERILOG -V 2>&1 | Tee-Object "$env:RUNNER_TEMP/rat-ci/iverilog.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/integration/test_windows_iverilog.py
-      - name: Native slang lint through Git Bash
+          "RAT_TEST_IVERILOG=$env:RAT_TEST_IVERILOG" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Prepare Slang
+        if: matrix.route == 'slang'
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "slang-v12.2.zip"
           $directory = Join-Path $env:RUNNER_TEMP "slang-v12.2"
@@ -79,22 +121,50 @@ jobs:
           $executables = @(Get-ChildItem $directory -Filter slang.exe -Recurse -File)
           if ($executables.Count -ne 1) { throw "expected exactly one native slang executable" }
           $env:RAT_TEST_SLANG = $executables[0].FullName
-          & $env:RAT_TEST_SLANG --version
+          & $env:RAT_TEST_SLANG --version | Tee-Object "$env:RUNNER_TEMP/rat-ci/slang.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/integration/test_windows_slang.py
-      - name: Native cocotb regression through Git Bash
-        env:
-          RAT_TEST_IVERILOG: ${{ steps.eda.outputs.msys2-location }}/ucrt64/bin/iverilog.exe
+          "RAT_TEST_SLANG=$env:RAT_TEST_SLANG" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Prepare cocotb
+        if: matrix.route == 'cocotb'
         run: |
           python -m pip install cocotb==2.1.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m cocotb_tools.config --version
+          python -m cocotb_tools.config --version | Tee-Object "$env:RUNNER_TEMP/rat-ci/cocotb.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/integration/test_windows_cocotb.py
+      - name: Native EDA integration through Git Bash
+        env:
+          RAT_CI_ROUTE: ${{ matrix.route }}
+        run: |
+          python -m pip freeze | Set-Content "$env:RUNNER_TEMP/rat-ci/packages.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q "tests/integration/test_windows_$env:RAT_CI_ROUTE.py" --junitxml="$env:RUNNER_TEMP/rat-ci/junit.xml" --basetemp="$env:RUNNER_TEMP/rat-eda-fixtures"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A selected native route must execute tests, not report an all-skipped success.
+          [xml]$report = Get-Content -Raw "$env:RUNNER_TEMP/rat-ci/junit.xml"
+          $suite = $report.testsuites.testsuite
+          if (@($suite).Count -ne 1 -or [int]$suite.tests -le 0 -or [int]$suite.skipped -ne 0 -or [int]$suite.failures -ne 0 -or [int]$suite.errors -ne 0) {
+            throw "native EDA route must execute all selected tests successfully"
+          }
+      - name: Keep native EDA diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.route }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/rat-ci/
+            ${{ runner.temp }}/rat-eda-fixtures/**/*.log
+            ${{ runner.temp }}/rat-eda-fixtures/**/*.result.json
+            ${{ runner.temp }}/rat-eda-fixtures/**/verify-evidence.json
+            ${{ runner.temp }}/rat-eda-fixtures/**/*.xml
+          include-hidden-files: true
+          if-no-files-found: warn
   shellcheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
       - run: shellcheck -s sh hooks/*.sh
       - run: shellcheck -s sh hooks/lib/*.sh
@@ -104,6 +174,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -194,6 +267,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -222,3 +296,38 @@ jobs:
             ${{ runner.temp }}/rat-template-contracts/results.json
             ${{ runner.temp }}/rat-template-contracts/unit/*.log
             ${{ runner.temp }}/rat-template-contracts/integration/*.log
+
+  ci-gate:
+    # Aggregate the required checks without turning an expected branch-push skip into a PR pass.
+    if: ${{ always() }}
+    needs: [test, test-macos, test-windows-file-lock, test-windows-eda, shellcheck, validate-plugin, runtime-contracts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require successful results
+        env:
+          LINUX_RESULT: ${{ needs.test.result }}
+          MACOS_RESULT: ${{ needs.test-macos.result }}
+          MACOS_REQUIRED: ${{ github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch || github.ref_name == 'adt/stable' }}
+          WINDOWS_RUNTIME_RESULT: ${{ needs.test-windows-file-lock.result }}
+          WINDOWS_EDA_RESULT: ${{ needs.test-windows-eda.result }}
+          SHELLCHECK_RESULT: ${{ needs.shellcheck.result }}
+          PLUGIN_RESULT: ${{ needs.validate-plugin.result }}
+          RUNTIME_RESULT: ${{ needs.runtime-contracts.result }}
+          RUNTIME_REQUIRED: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
+        run: |
+          failed=0
+          for name in LINUX_RESULT WINDOWS_RUNTIME_RESULT WINDOWS_EDA_RESULT SHELLCHECK_RESULT PLUGIN_RESULT; do
+            result="${!name}"
+            printf '%s: %s\n' "$name" "$result"
+            if [ "$result" != success ]; then failed=1; fi
+          done
+          printf 'MACOS_RESULT: %s (required=%s)\n' "$MACOS_RESULT" "$MACOS_REQUIRED"
+          if [ "$MACOS_RESULT" != success ]; then
+            if [ "$MACOS_REQUIRED" != false ] || [ "$MACOS_RESULT" != skipped ]; then failed=1; fi
+          fi
+          printf 'RUNTIME_RESULT: %s (required=%s)\n' "$RUNTIME_RESULT" "$RUNTIME_REQUIRED"
+          if [ "$RUNTIME_RESULT" != success ]; then
+            if [ "$RUNTIME_REQUIRED" != false ] || [ "$RUNTIME_RESULT" != skipped ]; then failed=1; fi
+          fi
+          exit "$failed"

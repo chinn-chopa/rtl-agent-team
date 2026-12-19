@@ -43,6 +43,7 @@ make help                    All targets + commercial EDA options (_xrun, _vcs, 
 
 ### Rules & Conventions
 
-- Coding conventions: `.claude/rules/rtl-coding-conventions.md`
+- Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required.
+- RAT fallback conventions: `.claude/rules/rtl-coding-conventions.md`; `project.rtl_style` in `rat_config.json` selects the project style document.
 - Verification gate: `.claude/rules/rtl-verification-gate.md`
 - Per-directory details: see `CLAUDE.md` in each subdirectory

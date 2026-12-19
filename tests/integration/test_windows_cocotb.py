@@ -1,5 +1,6 @@
 """Real native Windows cocotb/Icarus campaign and evidence acceptance."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -99,6 +100,26 @@ def test_real_multiseed_and_missing_xml(project):
     assert pending(root) == 1
 
 
+def test_cocotb_include_path_with_plus_is_literal_and_bound(project):
+    old_root = project[0]
+    root = old_root.with_name(old_root.name + "+tag")
+    old_root.rename(root)
+    project = (root, *project[1:])
+    header = root / "rtl/inc dir/defs.svh"
+    old_root.mkdir()
+    decoy = old_root / "defs.svh"
+    decoy.write_text(chr(96) + "define WIDTH 4\n")
+    result = invoke(project, "--seeds", "1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    record, = records(root)
+    assert record["verdict"] == "PASS"
+    assert "-I" + header.parent.as_posix() in record["compile_argv"]
+    assert "-I" + old_root.as_posix() not in record["compile_argv"]
+    assert record["sources"][str(header.resolve())] == hashlib.sha256(header.read_bytes()).hexdigest()
+    assert str(decoy.resolve()) not in record["sources"]
+    assert pending(root) == 0
+
+
 def test_seed_failure_and_exact_rerun(project, monkeypatch):
     root, _, _, _ = project
     monkeypatch.setenv("RAT_TEST_FAIL_SEED", "2")
@@ -159,6 +180,7 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     # The compile is real. Inject an execution error at the first seed's
     # native process boundary to exercise the campaign's accounting.
     import argparse
+    from contextlib import ExitStack
 
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     import eda_runner
@@ -175,7 +197,8 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     options = argparse.Namespace(sim="icarus", top="dut", module="top", test_module="test_dut",
                                  seeds="1 2", max_fail_rate=100, tb_dir="sim",
                                  outdir="sim/regression", filelist="rtl/files.f")
-    assert eda_runner.regress_cocotb_windows(options, root, eda_runner.configuration(root)) != 0
+    with ExitStack() as cleanup:
+        assert eda_runner.regress_cocotb_windows(options, root, eda_runner.configuration(root), cleanup) != 0
     record, = records(root)
     assert record["verdict"] == "FAIL"
     report_path, = Path(record["outdir"]).glob("results_*.json")
@@ -183,3 +206,58 @@ def test_execution_exception_does_not_count_attempt_as_pass(project, monkeypatch
     assert (report["attempted"], report["passed"], report["failed"], report["not_run"]) == (1, 0, 1, 1)
     assert report["failed_seeds"] == [1]
     assert pending(root) == 1
+
+
+def test_unowned_cocotb_output_cannot_enter_experiment_namespace(project, monkeypatch):
+    root, _, _, _ = project
+    monkeypatch.setenv("RESULTS_DIR", "experiment/trial-1/regression")
+    result = invoke(project)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (root / "experiment").exists()
+    assert not (root / ".rat/state/verify-evidence.json").exists()
+
+
+def test_native_cocotb_experiment_ownership(project, monkeypatch):
+    from scripts.rat_file_lock import locked_file
+
+    root, bash, _, _ = project
+    monkeypatch.setenv("RAT_EXPERIMENT_ID", "trial-1")
+    monkeypatch.setenv("RAT_TEST_FAIL_SEED", "2")
+    failed = invoke(project)
+    assert failed.returncode != 0, failed.stdout + failed.stderr
+    assert (root / ".rat/state/verify-evidence.json").is_file(), failed.stdout + failed.stderr
+    record, = records(root)
+    assert record["verdict"] == "FAIL" and record["failed_seeds"] == ["2"]
+    assert record["experiment_id"] == "trial-1"
+    assert Path(record["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert pending(root) == 1
+    assert not (root / "sim/regression").exists()
+    lock = root / "experiment/.rat-locks/trial-1.lock"
+    assert lock.is_file()
+    monkeypatch.delenv("RAT_TEST_FAIL_SEED")
+    with locked_file(lock, blocking=False):
+        denied = invoke(project)
+        assert denied.returncode == 2, denied.stdout + denied.stderr
+        assert "experiment already running" in denied.stderr
+        assert len(records(root)) == 1
+    installer = REPO_ROOT / "skills/rat-init-project/scripts/install_project_templates.sh"
+    installed = subprocess.run([str(bash), str(installer), str(root)], cwd=root,
+                               capture_output=True, text=True, timeout=60)
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    # Match the original runner path/hash for a failed-case rerun. A managed
+    # installation has a different bound runner path and is checked separately.
+    result = invoke(project, "--seeds", "2")
+    assert result.returncode == 0, result.stdout + result.stderr
+    repaired = records(root)[-1]
+    assert repaired["experiment_id"] == "trial-1"
+    assert repaired["verdict"] == "PASS"
+    assert Path(repaired["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert Path(repaired["seed_results"]["2"]["path"]).is_file()
+    assert pending(root) == 0
+    assert Path(record["log"]).is_file()
+    result = invoke(project, "--seeds", "1", wrapper=root / "sim/scripts/run_regression.sh")
+    assert result.returncode == 0, result.stdout + result.stderr
+    managed = records(root)[-1]
+    assert managed["experiment_id"] == "trial-1" and managed["verdict"] == "PASS"
+    assert Path(managed["outdir"]).is_relative_to(root / "experiment/trial-1/sim/regression")
+    assert pending(root, root / "lib/verify_evidence.py") == 0

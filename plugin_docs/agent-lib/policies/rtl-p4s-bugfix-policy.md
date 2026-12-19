@@ -38,10 +38,10 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 - Simulation fails after 2 fix iterations → escalate to waveform-analyzer + rtl-bug-repro skill
 - Simulator not installed → eda-runner provides installation instructions
 
-## TB Signal Naming Convention
+## RTL and TB Interface Conventions
 
-- `dut.sys_clk`, `dut.sys_rst_n` (clock/reset)
-- `dut.i_*`, `dut.o_*` (input/output ports)
+Use the actual declared DUT ports, directions, widths, hierarchy and specified clock/reset behavior. Preserve approved interfaces. Follow applicable project RTL/TB style (including project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT defaults are examples only where no project convention applies. Do not rename DUT signals to fit a scaffold; adapt the testbench and use legal declarations. Lint, compilation, simulation and reference/functional checks remain mandatory.
+- Cocotb handles match the actual DUT declaration, and the reset sequence follows its specified polarity and timing.
 - TB check: `ls sim/*/test_*.py sim/*/tb_*.sv 2>/dev/null`
 
 ## Advanced Rules
@@ -68,7 +68,7 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 - [ ] **Functional simulation executed (cocotb or verilator sim)**
 - [ ] **All tests PASS**
 - [ ] **Verification-done marker created (.rat/state/rtl-verify-done)**
-- [ ] TB signal naming convention followed
+- [ ] TB signal references and clock/reset behavior match the actual DUT; applicable project style followed
 - [ ] Multi-module failures classified (UNIT_FIX vs INTEGRATION_FIX)
 - [ ] Independent UNIT_FIX modules fixed in parallel (not sequentially)
 - [ ] All parallel fixes passed functional verification before verify-done marker

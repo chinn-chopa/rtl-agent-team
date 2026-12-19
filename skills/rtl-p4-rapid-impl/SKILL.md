@@ -30,6 +30,12 @@ This phase optimizes for fast detection of functional breakage and interface mis
 
 ## Execution
 
+On Codex, for a direct top-level invocation of this installed skill, first run
+explicit phase entry for `rtl-p4-rapid-impl` as specified in
+`{plugin_root}/runtime/model-selection.md` (Explicit phase entry on Codex).
+Do not dispatch the orchestrator unless entry succeeds. On Claude Code use the
+existing native Skill/slash-command lifecycle instead.
+
 Task(subagent_type="rtl-agent-team:p4-rtl-sanity-orchestrator",
      prompt="Execute Phase 4 rapid RTL implementation and sanity integration. User input: $ARGUMENTS")
 
