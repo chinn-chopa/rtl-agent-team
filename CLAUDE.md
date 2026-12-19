@@ -320,13 +320,16 @@ Artifacts: `docs/phase-N-*/` (design guides), `reviews/phase-N-*/` (verdicts). D
 
 A verification artifact that compiles but produces wrong output is worse than no artifact — it provides false confidence and propagates errors downstream. Details in `skills/rtl-orchestrate/SKILL.md`.
 
-## Coding Conventions (Core Overrides)
+## Coding Conventions (Project Priority; RAT Fallback)
+
+Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required.
+The following naming examples are RAT defaults only; see `skills/systemverilog/SKILL.md` for the project.rtl_style contract.
 
 1. **Port prefix**: `i_`, `o_`, `io_` (NOT suffix). Clock/reset exempt
 2. **Clock**: `clk` (single) or `{domain}_clk` (multiple, e.g., `sys_clk`). **Reset**: `rst_n` (single) or `{domain}_rst_n` (multiple). Active-low async
 3. **No CamelCase**: `snake_case` or `ALL_CAPS` only. Parameters `ALL_CAPS`, localparam `L_` prefix
 4. SV RTL: IEEE 1800-2009. SV Verification: IEEE 1800-2012. C ref model: C11. C++ BFM: C++17
-5. Convention skills are loaded by writer agents via their `skills:` frontmatter (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); naming basics also enforced by the deployed `.claude/rules` file on .sv access
+5. Convention skills are loaded by writer agents via their `skills:` frontmatter (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); deployed `.claude/rules` defaults yield to approved project style
 6. **No forward references**: all declarations before logic blocks (IEEE 1800 §12.5). Xcelium strictly enforces declaration ordering
 
 Full rules: `.claude/rules/rtl-coding-conventions.md`. Verification gate: `.claude/rules/rtl-verification-gate.md`. Diagram rules: `<markdown_diagram_rule>` in CLAUDE.md (or `.claude/rules/diagram-rules.md` fallback).

@@ -122,7 +122,7 @@ Do NOT wait for all TBs — pipeline per module:
 # Module A: TB → Sim (immediate)
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Write cocotb test sim/{module}/test_{module}.py.
-Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming per conventions.
+Use actual DUT handles and specified clock/reset behavior.
 Drive RTL, compare output with ref model binary on 100 random vectors.
 If Tier 2 baseline is available for this module, build incrementally:
 - Read sim/{module}/{module}_unit_results.json for already-covered features
@@ -261,7 +261,7 @@ Save MODULE-LEVEL traceability to reviews/phase-5-verify/requirement-traceabilit
   ## Verdict
 The master p5-verify-orchestrator will merge per-module fragments into the final unified traceability matrix.
 For any REQ (or ac_id when structured AC exists) with NO TEST COVERAGE, write additional cocotb tests.
-Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming.")
+Use actual DUT handles and specified clock/reset behavior.")
 ```
 
 Re-run regression for newly added tests. Produce final verdict.
@@ -310,12 +310,8 @@ Tier transition rules:
 
 ## cocotb Signal Naming Convention
 
-cocotb test files MUST use correct signal names matching RTL port conventions:
-- Signal access: `dut.i_data` (NOT `dut.data_i`), `dut.o_valid` (NOT `dut.valid_o`)
-- Clock: `dut.clk` (single domain) or `dut.sys_clk` (multiple domains) — NOT `dut.clk_i`
-- Reset: `dut.rst_n` (single domain) or `dut.sys_rst_n` (multiple domains) — NOT `dut.rst_ni`
-- cocotb clock utility: `cocotb.clock.Clock(dut.sys_clk, 10, units="ns")`
-- Reset sequence: drive `dut.sys_rst_n.value = 0`, wait, then `dut.sys_rst_n.value = 1`
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+Access the DUT by its declared handles; for example `dut.clk_i` and `dut.rst_ni` are valid when declared. Drive reset with the specified polarity and timing. Do not rename the DUT for a testbench.
 
 ## Multi-Seed Strategy
 

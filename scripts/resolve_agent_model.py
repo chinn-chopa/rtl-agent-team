@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print a native model ID for a RAT delegation, or nothing to inherit the session."""
+"""Print a native model ID, nothing to inherit, or fail on a catalog error."""
 import argparse
 import json
 from pathlib import Path
@@ -34,22 +34,26 @@ def catalog_output(host):
     try:
         return subprocess.run(command, check=True, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=8).stdout
-    except (OSError, UnicodeError, subprocess.SubprocessError):
-        return ""
+    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+        raise ValueError(f"Unable to read {host} model catalog ({type(error).__name__})") from error
 
 
 def codex_model(catalog, family):
     try:
         models = json.loads(catalog)["models"]
-    except (KeyError, ValueError, TypeError):
-        return ""
+    except (KeyError, ValueError, TypeError) as error:
+        raise ValueError("Invalid Codex model catalog: expected a models list") from error
     if not isinstance(models, list):
-        return ""
+        raise ValueError("Invalid Codex model catalog: expected a models list")
+    for item in models:
+        if (not isinstance(item, dict) or not isinstance(item.get("slug"), str)
+                or not item["slug"].strip() or type(item.get("priority")) is not int
+                or item.get("visibility", "list") not in ("list", "hide", "none")
+                or type(item.get("supported_in_api", True)) is not bool):
+            raise ValueError("Invalid Codex model catalog: malformed model entry")
     candidates = [
-        item for item in models if isinstance(item, dict)
-        and isinstance(item.get("slug"), str) and item["slug"].endswith("-" + family)
+        item for item in models if item["slug"].endswith("-" + family)
         and item.get("visibility", "list") == "list" and item.get("supported_in_api", True)
-        and isinstance(item.get("priority"), int)
     ]
     return min(candidates, key=lambda item: item["priority"])["slug"] if candidates else ""
 
@@ -101,19 +105,18 @@ def main():
     source.add_argument("--agent", help="RAT agent name")
     parser.add_argument("--model", help="Explicit user-selected native model for this operation")
     args = parser.parse_args()
-    if args.model:
-        selected = args.model
-        if args.host == "codex" and selected in {family for _, family in TIERS.values()}:
-            selected = codex_model(catalog_output("codex"), args.model)
-            if not selected:
-                parser.error(f"No available Codex model for the requested family {args.model!r}")
-        print(selected)
-        return
     try:
-        tier = args.tier or agent_tier(args.agent)
+        if args.model:
+            model = args.model
+            if args.host == "codex" and model in {family for _, family in TIERS.values()}:
+                model = codex_model(catalog_output("codex"), args.model)
+                if not model:
+                    parser.error(f"No available Codex model for the requested family {args.model!r}")
+        else:
+            tier = args.tier or agent_tier(args.agent)
+            model = resolve(args.host, tier)
     except ValueError as error:
         parser.error(str(error))
-    model = resolve(args.host, tier)
     if model:
         print(model)
 

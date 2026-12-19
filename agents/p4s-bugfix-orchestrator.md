@@ -88,8 +88,9 @@ See policy skill for the full parallel UNIT_FIX decision tree.
 ```
 Task(subagent_type="rtl-agent-team:rtl-coder",
      prompt="Fix bug in rtl/{module}/{module}.sv: [fix description].
-Follow coding conventions: i_/o_ port prefix, sys_clk/sys_rst_n, logic only,
-always_ff/always_comb. After fix, run: verilator --lint-only -Wall rtl/{module}/{module}.sv")
+Preserve the approved interface and behavior outside the bug fix. Read applicable project style;
+use legal declarations and sequential/combinational constructs, RAT defaults only when absent.
+After fix, run: verilator --lint-only -Wall rtl/{module}/{module}.sv")
 ```
 
 Iterate on lint errors (max 3 rounds). This step is a necessary condition, not sufficient.
@@ -107,7 +108,7 @@ Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Create cocotb smoke test for rtl/{module}/{module}.sv at
 sim/{module}/test_{module}.py. Include: (1) basic reset sequence,
 (2) bug reproduction scenario: [describe], (3) normal operation check.
-Signal naming: dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_*.")
+Read actual DUT declarations and use their exact handles, widths and specified clock/reset behavior; adapt the testbench, not the DUT.")
 ```
 
 **If TB exists**: add test cases
@@ -115,7 +116,7 @@ Signal naming: dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_*.")
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Add test case to sim/{module}/test_{module}.py for bug fix verification:
 [describe bug and fix]. Add assertion checking correct behavior after fix.
-Signal naming: dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_*.")
+Read actual DUT declarations and use their exact handles, widths and specified clock/reset behavior; adapt the testbench, not the DUT.")
 ```
 
 ## Step 4: Functional Verification
@@ -229,10 +230,10 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 - Simulation fails after 2 fix iterations → escalate to waveform-analyzer + rtl-bug-repro skill
 - Simulator not installed → eda-runner provides installation instructions
 
-## TB Signal Naming Convention
+## RTL and TB Interface Conventions
 
-- `dut.sys_clk`, `dut.sys_rst_n` (clock/reset)
-- `dut.i_*`, `dut.o_*` (input/output ports)
+Use the actual declared DUT ports, directions, widths, hierarchy and specified clock/reset behavior. Preserve approved interfaces. Follow applicable project RTL/TB style (including project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT defaults are examples only where no project convention applies. Do not rename DUT signals to fit a scaffold; adapt the testbench and use legal declarations. Lint, compilation, simulation and reference/functional checks remain mandatory.
+- Cocotb handles match the actual DUT declaration, and the reset sequence follows its specified polarity and timing.
 - TB check: `ls sim/*/test_*.py sim/*/tb_*.sv 2>/dev/null`
 
 ## Advanced Rules
@@ -259,7 +260,7 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 - [ ] **Functional simulation executed (cocotb or verilator sim)**
 - [ ] **All tests PASS**
 - [ ] **Verification-done marker created (.rat/state/rtl-verify-done)**
-- [ ] TB signal naming convention followed
+- [ ] TB signal references and clock/reset behavior match the actual DUT; applicable project style followed
 - [ ] Multi-module failures classified (UNIT_FIX vs INTEGRATION_FIX)
 - [ ] Independent UNIT_FIX modules fixed in parallel (not sequentially)
 - [ ] All parallel fixes passed functional verification before verify-done marker

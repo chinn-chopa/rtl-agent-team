@@ -480,13 +480,16 @@ Coverage targets (Tier 3): line ≥ 90%, toggle ≥ 80%, FSM ≥ 70%
 
 ---
 
-## Coding Conventions (Core Overrides)
+## Coding Conventions (Project Priority; RAT Fallback)
+
+Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required.
+See `systemverilog` for the project.rtl_style contract. The following naming examples are RAT defaults only.
 
 1. **Port prefix**: `i_`, `o_`, `io_` required (NOT suffix `_i`, `_o`). Clock/reset are exceptions (no prefix)
 2. **Clock**: `clk` (single) or `{domain}_clk` (multiple). **Reset**: `rst_n` or `{domain}_rst_n`. Active-low async
 3. **No CamelCase**: Parameters → `ALL_CAPS`. Localparam → `L_` prefix. Enum values → `ALL_CAPS`. All identifiers `snake_case` or `ALL_CAPS`
 4. **Language Standards**: SV RTL IEEE 1800-2009, SV Verification IEEE 1800-2012, C ref model C11, C++ BFM C++17
-5. **Convention skills are loaded by writer agents via their `skills:` frontmatter** (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); naming basics also enforced by the deployed `.claude/rules` file on .sv access
+5. **Convention skills are loaded by writer agents via their `skills:` frontmatter** (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); deployed `.claude/rules` defaults yield to approved project style
 
 Full coding rules: `.claude/rules/rtl-coding-conventions.md`
 Verification gate rules: `.claude/rules/rtl-verification-gate.md`
@@ -645,7 +648,7 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | `.sv/.sva` assertion work | `systemverilog-assertion` (agent-loaded) |
 | UVM testbench generation | `uvm` (agent-loaded) |
 | `.cpp/.h` SystemC/TLM work | `systemc` (agent-loaded) |
-Convention skills are loaded by writer agents via their `skills:` frontmatter (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); naming basics also enforced by the deployed `.claude/rules` file on .sv access.
+Convention skills are loaded by writer agents via their `skills:` frontmatter (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); deployed `.claude/rules` defaults yield to approved project style.
 Internal routing reference skill (`rtl-orchestrate`) is non-user-invocable and serves as the maintainer SSOT for this SessionStart export (not loaded at runtime).
 
 ## Agent dispatch
@@ -660,8 +663,9 @@ Phase owners use `{plugin_root}/runtime/phase-dispatch.md` for project-enabled o
 - **Asymmetric Phase Gate**: Exit gates enforce artifact existence (strict). Entry gates scan and warn but proceed with available artifacts (flexible). Feedback loops capped at 2 iterations before user escalation.
 - **Cross-Phase Artifact Functional Consistency**: Verification artifacts (P2 refC, P3 BFM, P4 unit tests, P5 TBs) must be functionally validated against upstream references via output comparison — not just file existence + compilation. BFM that compiles but produces wrong output → FAIL.
 
-## Coding Conventions (Core Overrides — .sv/.svh/.v/.vh)
-Port prefix `i_`/`o_`/`io_` (NOT suffix; clk/rst exempt). Clock `clk`/`{domain}_clk`, reset `rst_n`/`{domain}_rst_n` (active-low async). snake_case only (no CamelCase); params ALL_CAPS, localparam `L_` prefix. Full rules auto-load from `.claude/rules/rtl-coding-conventions.md` on .sv access (deployed by rat-init-project).
+## Coding Conventions (Project Priority — .sv/.svh/.v/.vh)
+Preserve approved interface names and behavior. Follow the project-owned RTL naming and coding style (including applicable AGENTS.md, CLAUDE.md and referenced rules); use RAT defaults only where the project has no approved convention. Do not rename existing RTL solely to match RAT. Resolve material conflicts before changing affected interfaces. Configured lint, functional verification and semantic checks remain required.
+RAT fallback only: Port prefix `i_`/`o_`/`io_` (NOT suffix; clk/rst exempt). Clock `clk`/`{domain}_clk`, reset `rst_n`/`{domain}_rst_n` (active-low async). snake_case only (no CamelCase); params ALL_CAPS, localparam `L_` prefix. Full rules auto-load from `.claude/rules/rtl-coding-conventions.md` on .sv access (deployed by rat-init-project).
 
 ## Mandatory Verification After RTL Changes
 RTL modify → configured lint → TB create/update → simulation PASS → done

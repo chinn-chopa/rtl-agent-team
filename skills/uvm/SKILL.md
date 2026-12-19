@@ -28,6 +28,8 @@ TLM ports, config_db, sequences, objections) are assumed known and are not resta
 
 ## 1. Naming Conventions
 
+Follow approved project style (see `systemverilog` and selected `project.rtl_style`); the following naming and prefix examples are RAT defaults only.
+
 Class name = file name (one class per file). Protocol-level components use `{proto}_`, DUT-level
 components use `{module}_`:
 
@@ -41,7 +43,9 @@ components use `{module}_`:
 | Package | `{module}_tb_pkg.sv` | `cabac_tb_pkg.sv` |
 | Top | `tb_{module}_top.sv` | `tb_cabac_top.sv` |
 
-## 2. m_/u_ Prefix Boundary
+## 2. m_/u_ Prefix Boundary (RAT defaults only)
+
+Apply approved project UVM/RTL naming when present; the following examples apply only if no project convention governs the name. Keep factory registration and actual instance/name references consistent regardless of spelling.
 
 - UVM class member handles use `m_` prefix (industry convention); the `create()` instance name
   matches the variable name: `m_driver = axi_driver::type_id::create("m_driver", this);`
@@ -49,9 +53,7 @@ components use `{module}_`:
 
 ## 3. RTL Port-Name Matching
 
-TB interfaces/signals connect to DUT ports using the RTL names verbatim: `i_`/`o_`/`io_` prefixes,
-`clk`/`{domain}_clk`, `rst_n`/`{domain}_rst_n` (e.g., `@(posedge vif.sys_clk)`). Never invent
-TB-side port aliases.
+TB interfaces/signals connect to DUT ports using actual RTL names verbatim. Use the specified clock and reset semantics; `@(posedge vif.sys_clk)` is a RAT-default example, not a required identifier. Never invent TB-side port aliases.
 
 ## 4. Anti-Patterns
 
@@ -88,7 +90,7 @@ Smoke test structure: `examples/uvm-smoke-test-example.sv`.
 - [ ] `uvm_fatal` on config_db get failure
 - [ ] TLM analysis port connects monitor→scoreboard
 - [ ] Virtual interface passed via config_db
-- [ ] Naming convention: `{proto}_agent`, `{proto}_driver`, `m_` prefix instances
+- [ ] Naming follows approved project conventions (RAT defaults only if absent)
 - [ ] Coverage collector subscribes to analysis port
-- [ ] Port names match RTL (sys_clk, sys_rst_n, i_/o_)
+- [ ] Port names match actual RTL and clock/reset semantics
 </Final_Checklist>

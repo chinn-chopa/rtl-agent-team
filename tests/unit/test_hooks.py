@@ -1690,6 +1690,8 @@ class TestSpecCascadeMarkerLifecycle:
         state_dir = tmp_project / ".rat" / "state"
         (state_dir / "spec-cascade-stale-p1").touch()
         (state_dir / "spec-cascade-stale-p3").touch()
+        for phase in (1, 3):
+            os.utime(state_dir / f"spec-cascade-stale-p{phase}", (1000000, 1000000))
         report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
         report.parent.mkdir(parents=True)
         report.write_text(
@@ -1704,6 +1706,34 @@ class TestSpecCascadeMarkerLifecycle:
         assert not (state_dir / "spec-cascade-stale-p3").exists()
         ctx = result.get("hookSpecificOutput", {}).get("additionalContext", "")
         assert "SPEC CASCADE RESOLVED" in ctx
+
+    def test_older_pass_report_cannot_clear_new_spec_change(self, tmp_project):
+        self._add_downstream(tmp_project)
+        report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
+        report.parent.mkdir(parents=True)
+        report.write_text("# Cross-Phase Contract Validation\n- Verdict: PASS\n")
+        os.utime(report, (1000000, 1000000))
+        self._doc_edit(tmp_project)
+        marker = tmp_project / ".rat/state/spec-cascade-stale-p3"
+        assert marker.exists()
+        result = run_hook(self.HOOK, {"cwd": str(tmp_project), "file_path": str(report)})
+        assert marker.exists(), "an old PASS must not resolve a newer specification change"
+        assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+    def test_pass_report_must_be_newer_than_every_marker(self, tmp_project):
+        state = tmp_project / ".rat/state"
+        first, last = [state / f"spec-cascade-stale-p{phase}" for phase in (1, 3)]
+        first.touch()
+        last.touch()
+        os.utime(first, (1000000, 1000000))
+        os.utime(last, (1000002, 1000002))
+        report = tmp_project / "reviews/cross-phase-contract-validation.md"
+        report.parent.mkdir()
+        report.write_text("- Verdict: PASS\n")
+        os.utime(report, (1000002, 1000002))
+        result = run_hook(self.HOOK, {"cwd": str(tmp_project), "file_path": str(report)})
+        assert first.exists() and last.exists(), "an equal/newer marker must preserve the whole cascade"
+        assert "SPEC CASCADE RESOLVED" not in result.get("hookSpecificOutput", {}).get("additionalContext", "")
 
     def test_marker_kept_on_validator_fail_report(self, tmp_project):
         """FAIL verdict keeps markers even when table rows contain PASS cells."""
@@ -1775,6 +1805,7 @@ class TestSpecCascadeMarkerLifecycle:
         driver_cwd.mkdir()
         state_dir = tmp_project / ".rat" / "state"
         (state_dir / "spec-cascade-stale-p3").touch()
+        os.utime(state_dir / "spec-cascade-stale-p3", (1000000, 1000000))
         report = tmp_project / "reviews" / "cross-phase-contract-validation.md"
         report.parent.mkdir(parents=True)
         report.write_text("- Verdict: PASS\n")
@@ -2394,6 +2425,127 @@ class TestSkillCompletionGate:
         assert run_hook(self.HOOK,{'cwd':str(tmp_project)}).get('decision')=='block'
         data=json.loads(path.read_text());data['pending']='new-failed-check';path.write_text(json.dumps(data))
         assert run_hook(self.HOOK,{'cwd':str(tmp_project),'stop_hook_active':True}).get('decision')=='block'
+
+
+    @pytest.mark.parametrize("parser_env", [{}, {"RTL_FORCE_PYTHON_PARSER": "1"}])
+    @pytest.mark.parametrize("case", [
+        "foreign-pending", "foreign-completed", "foreign-stale",
+        "foreign-background", "child-stop", "child-context", "missing-session",
+        "invalid-owner",
+    ])
+    def test_native_completion_nonowner_preserves_state(self, tmp_project, parser_env, case):
+        owner = "00000000-0000-4000-8000-000000000001"
+        other = "00000000-0000-4000-8000-000000000002"
+        fields = {"session_id": other, "hook_event_name": "Stop"}
+        updates = {"owner_session_id": owner}
+        if case == "foreign-completed":
+            updates["all_complete"] = True
+        elif case == "foreign-stale":
+            updates["started_at"] = "2020-01-01T00:00:00Z"
+        elif case == "foreign-background":
+            fields["background_tasks"] = [{"type": "subagent"}]
+        elif case == "child-stop":
+            fields.update(session_id=owner, hook_event_name="SubagentStop", agent_id=other)
+        elif case == "child-context":
+            fields.update(session_id=owner, agent_id=other)
+        elif case == "missing-session":
+            fields.pop("session_id")
+        elif case == "invalid-owner":
+            updates["owner_session_id"] = None
+            fields["session_id"] = owner
+        path = self._write_skill_state(tmp_project, **updates)
+        os.utime(path, (1000000000, 1000000000))
+        state = path.parent
+        snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                    for p in state.iterdir() if p.is_file()}
+        result = run_hook(
+            self.HOOK, {"cwd": str(tmp_project), **fields},
+            env={**parser_env, "CLAUDE_CODE_SESSION_ID": owner},
+        )
+        if case in {"missing-session", "invalid-owner"}:
+            assert result.get("systemMessage"), result
+        else:
+            assert result == {"continue": True}, result
+        assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()} == snapshot
+        assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+    @pytest.mark.parametrize("completed", [False, True])
+    def test_native_completion_owner_keeps_existing_gate_semantics(self, tmp_project, completed):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(
+            tmp_project, owner_session_id=owner, all_complete=completed,
+        )
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        })
+        if completed:
+            assert result == {"continue": True}
+            assert not path.exists()
+        else:
+            _assert_stop_blocked(result)
+            assert path.is_file()
+            assert json.loads(path.read_text())["owner_session_id"] == owner
+        assert not (tmp_project / ".rat/phase-entry.lock").exists()
+
+    def test_native_completion_refuses_unstructured_owner(self, tmp_project):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(tmp_project, owner_session_id=owner, all_complete=True)
+        before = path.read_bytes()
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        }, env={"RTL_FORCE_JSON_FALLBACK": "1"})
+        assert result.get("systemMessage")
+        assert path.read_bytes() == before
+        assert not list(path.parent.glob("stop-budget-*"))
+
+    def test_completion_cannot_take_over_busy_phase_entry(self, tmp_project):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(tmp_project, owner_session_id=owner, all_complete=True)
+        before = path.read_bytes()
+        lock = tmp_project / ".rat/phase-entry.lock"
+        lock.mkdir()
+        (lock / "pid").write_text(str(os.getpid()))
+        os.utime(lock, (1, 1))
+        result = run_hook(self.HOOK, {
+            "cwd": str(tmp_project), "session_id": owner, "hook_event_name": "Stop",
+        })
+        assert result.get("systemMessage")
+        assert path.read_bytes() == before
+        assert (lock / "pid").read_text() == str(os.getpid())
+        assert not list(path.parent.glob("stop-budget-*"))
+
+
+    @pytest.mark.parametrize("case", ["busy", "invalid", "missing", "wrong-event"])
+    def test_native_completion_admission_diagnostic_is_not_a_repeating_gate(self, tmp_project, case):
+        owner = "00000000-0000-4000-8000-000000000001"
+        path = self._write_skill_state(
+            tmp_project, owner_session_id=None if case == "invalid" else owner,
+        )
+        lock = tmp_project / ".rat/phase-entry.lock"
+        if case == "busy":
+            lock.mkdir()
+            (lock / "pid").write_text(str(os.getpid()))
+            os.utime(lock, (1, 1))
+        state = path.parent
+        snapshot = {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                    for p in state.iterdir() if p.is_file()}
+        payload = {"cwd": str(tmp_project), "hook_event_name": "Stop"}
+        if case != "missing":
+            payload["session_id"] = owner
+        if case == "wrong-event":
+            payload["hook_event_name"] = "PreToolUse"
+        env = {"CLAUDE_CODE_SESSION_ID": owner}
+        first = run_hook(self.HOOK, {**payload, "stop_hook_active": False}, env=env)
+        assert first.get("systemMessage"), first
+        for _ in range(2):
+            chained = run_hook(self.HOOK, {**payload, "stop_hook_active": True}, env=env)
+            assert chained == {"continue": True}, chained
+        assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in state.iterdir() if p.is_file()} == snapshot
+        assert lock.exists() == (case == "busy")
+        if case == "busy":
+            assert (lock / "pid").read_text() == str(os.getpid())
 
 
 class TestSkillActivation:
@@ -5181,3 +5333,89 @@ def test_ppa_scope_edit_needs_the_floor_python_and_fails_safe(tmp_project, pytho
     context = result["hookSpecificOutput"]["additionalContext"]
     assert ("ppa-loop scope edit" in context) == in_scope
     assert (tmp_project / ".rat/state/rtl-modified-files.txt").exists() == (not in_scope)
+
+
+def test_measured_codex_mixed_patch_tracks_hdl_and_phase_documents(tmp_project):
+    """The same paired event must retain both effects, not return after HDL."""
+    source = tmp_project / "rtl/top.sv"
+    source.parent.mkdir()
+    source.write_text("module old; endmodule\n")
+    doc = tmp_project / "docs/phase-3-uarch/port contract.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("data_o: 8 bits\n")
+    hook = HOOKS_DIR / "rtl-edit-tracker.sh"
+    patch = ("*** Begin Patch\n*** Update File: rtl/top.sv\n@@\n"
+             "-module old; endmodule\n+module new; endmodule\n"
+             "*** Update File: docs/phase-3-uarch/port contract.md\n@@\n"
+             "-data_o: 8 bits\n+data_o: 9 bits\n*** End Patch\n")
+    payload = {"cwd": str(tmp_project), "session_id": "codex-fixture",
+               "tool_name": "apply_patch", "tool_use_id": "mixed-patch",
+               "tool_input": {"command": patch}}
+    run_hook(hook, {**payload, "hook_event_name": "PreToolUse"})
+    source.write_text("module new; endmodule\n")
+    doc.write_text("data_o: 9 bits\n")
+    result = run_hook(hook, {**payload, "hook_event_name": "PostToolUse"})
+    state = tmp_project / ".rat/state"
+    assert (state / "rtl-modified-files.txt").read_text().splitlines() == ["rtl/top.sv"]
+    marker = state / "spec-cascade-stale-p3"
+    assert marker.is_file()
+    assert "SPEC CASCADE" in result["hookSpecificOutput"]["additionalContext"]
+    os.utime(marker, (1000000, 1000000))
+    payload["tool_use_id"] = "mixed-noop"
+    run_hook(hook, {**payload, "hook_event_name": "PreToolUse"})
+    assert run_hook(hook, {**payload, "hook_event_name": "PostToolUse"}) == {"continue": True}
+    assert marker.stat().st_mtime == 1000000
+
+
+def test_cascade_competing_refresh_is_not_lost(tmp_project, monkeypatch):
+    """Force an edit hook to wait at the resolver's final unlink seam."""
+    import importlib.util
+    import threading
+
+    scripts = REPO_ROOT / "scripts"
+    monkeypatch.syspath_prepend(str(scripts))
+    spec = importlib.util.spec_from_file_location("cascade_regression", scripts / "rtl_change_snapshot.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    state = tmp_project / ".rat/state"
+    marker = state / "spec-cascade-stale-p3"
+    marker.touch()
+    os.utime(marker, (1000000, 1000000))
+    report = tmp_project / "reviews/cross-phase-contract-validation.md"
+    report.parent.mkdir()
+    report.write_text("- Verdict: PASS\n")
+    os.utime(report, (1000002, 1000002))
+    original_unlink = Path.unlink
+    attempted = threading.Event()
+    finished = threading.Event()
+    errors = []
+    worker = None
+
+    def refresh():
+        attempted.set()
+        try:
+            module.mark_cascade(state, 3)
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+
+    def competing_unlink(path, *args, **kwargs):
+        nonlocal worker
+        if path == marker:
+            worker = threading.Thread(target=refresh, daemon=True)
+            worker.start()
+            assert attempted.wait(2)
+            assert not finished.wait(0.2), "refresh bypassed the resolver lock"
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", competing_unlink)
+    try:
+        assert module.resolve_validation(tmp_project, state) == 0
+    finally:
+        if worker is not None:
+            worker.join(5)
+    assert not errors, errors
+    assert finished.is_set()
+    assert marker.is_file() and marker.stat().st_mtime_ns > report.stat().st_mtime_ns

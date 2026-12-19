@@ -28,6 +28,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$SCRIPT_DIR/lib/compliance-gate-util.sh"
 . "$SCRIPT_DIR/lib/posix-util.sh"
 . "$SCRIPT_DIR/lib/rat-dir-util.sh"
+. "$SCRIPT_DIR/lib/skill-event-util.sh"
 jsonu_detect_parser
 
 CWD=$(jsonu_get_root_string "$INPUT" "cwd")
@@ -39,7 +40,17 @@ CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd in
 STATE_DIR="$RAT_DIR/state"
 SKILL_STATE="$STATE_DIR/skill-active.json"
 
-if teamu_should_skip_gate "$STATE_DIR" "$INPUT"; then
+# Admit only the completion loop's owner (or the legacy team route) before
+# counting Stops. A foreign or unavailable loop cannot authorize state writes.
+COMPLETION_SCOPE=0
+skillu_prepare_completion "$RAT_DIR" "$INPUT" || COMPLETION_SCOPE=$?
+case "$COMPLETION_SCOPE" in
+  0|4) ;;
+  1) emit_post_continue ;;
+  2) stopu_refuse_completion_state "$INPUT" "[RAT] Phase entry or completion is busy; active work has not been marked complete. Verify the owner before recovering an interrupted lock." ;;
+  *) stopu_refuse_completion_state "$INPUT" "[RAT] Cannot verify the active completion owner or Stop identity; state retained." ;;
+esac
+if [ "$COMPLETION_SCOPE" = 4 ] && teamu_should_skip_gate "$STATE_DIR" "$INPUT"; then
   emit_post_continue
 fi
 STOP_CHAIN=$(stopu_chain_active "$INPUT" "$STATE_DIR" skill-completion)

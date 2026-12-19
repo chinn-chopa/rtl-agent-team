@@ -2,7 +2,9 @@
 // Auto-generated scaffold from sv-testbench-template.sv
 // Tier 2: uarch feature verification with reference model comparison
 //
-// Conventions (CLAUDE.md):
+// RAT fallback example only. Adapt all names, connections, legal types and clock/reset
+// behavior to the actual DUT and approved project style; never rename the DUT for this scaffold.
+// Example conventions:
 //   - DUT instance: u_dut
 //   - Clock: {{DOMAIN}}_clk, Reset: {{DOMAIN}}_rst_n (active-low async)
 //   - Ports: i_ prefix (input), o_ prefix (output)

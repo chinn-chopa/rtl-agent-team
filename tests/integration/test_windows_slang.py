@@ -200,3 +200,42 @@ def test_native_lint_experiment_ownership(project, monkeypatch):
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(list(reports.glob("slang_lint_*.log.result.json"))) == 2
     assert_not_verified(root)
+
+
+def test_project_style_does_not_bypass_native_semantic_lint(project, monkeypatch):
+    root, bash, _ = project
+    checker = REPO_ROOT / "skills/rtl-lint-check/scripts/check_conventions.sh"
+    config_path = root / "rat_config.json"
+    config = json.loads(config_path.read_text())
+    config["project"] = {"rtl_style": "RTL style.md"}
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    (root / "RTL style.md").write_text(
+        "Use clk_i, rst_ni, data_i and data_o.\n", encoding="utf-8")
+    monkeypatch.setenv("RAT_PROJECT_ROOT", str(root))
+    source = root / "rtl/dut.sv"
+    source.write_text(
+        "module dut (\n"
+        "  input logic clk_i,\n"
+        "  input logic rst_ni,\n"
+        "  input logic data_i,\n"
+        "  output logic data_o\n"
+        ");\n"
+        "  always_ff @(posedge clk_i or negedge rst_ni)\n"
+        "    if (!rst_ni) data_o <= '0;\n"
+        "    else data_o <= data_i;\n"
+        "endmodule\n", encoding="utf-8")
+    original = source.read_bytes()
+    checked = subprocess.run([str(bash), str(checker), str(source)],
+                             cwd=root.parent, capture_output=True, text=True, timeout=30)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert "project style NOT CHECKED" in checked.stdout
+    assert source.read_bytes() == original
+    passed = invoke(project, "--top", "dut", source)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    source.write_text(source.read_text().replace("<= data_i;", "<= undeclared_name;"),
+                      encoding="utf-8")
+    failed = invoke(project, "--top", "dut", source)
+    assert failed.returncode != 0, failed.stdout + failed.stderr
+    assert any("undeclared_name" in Path(receipt["log"]).read_text(errors="replace")
+               for receipt in receipts(root) if receipt["exit_code"] != 0)
+    assert_not_verified(root)

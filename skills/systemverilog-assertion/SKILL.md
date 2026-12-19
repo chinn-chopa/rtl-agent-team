@@ -31,6 +31,8 @@ assumed known. Target standard: **IEEE 1800-2012** for SVA and verification code
 
 ## 1. Naming Conventions
 
+Use approved project names and actual RTL ports (see `systemverilog` and the selected `project.rtl_style` document). The table and examples below are RAT defaults only. Adapt every clock/reset reference and reset polarity to the actual design; preserve assertion semantics and reachability.
+
 | Target | Pattern | Example |
 |--------|---------|---------|
 | Assert label | `a_{signal}_{condition}` | `a_valid_hold`, `a_data_stable` |
@@ -82,8 +84,7 @@ a_data_stable: assert property (
 ## 4. Bind-File-First Policy
 
 Attach assertions externally via a `sva_{module}_checker` module + `bind` statement — do NOT
-modify the RTL module. The checker module ports mirror the RTL port names verbatim
-(`i_`/`o_` prefixes, `sys_clk`, `sys_rst_n`), so the bind uses `(.*)`:
+modify the RTL module. The checker module ports mirror the actual RTL port names verbatim, so the bind uses `(.*)` only when the names and directions match:
 ```systemverilog
 bind my_module sva_my_module_checker u_sva_checker (.*);
 ```
@@ -143,8 +144,8 @@ Bind file with default clocking/disable, past_valid guard, and labeled+messaged 
 - [ ] `default clocking` / `default disable iff` configured
 - [ ] past_valid guard present when using $past
 - [ ] `else $error(...)` failure message on all asserts
-- [ ] Label naming: `a_` (assert), `m_` (assume), `c_` (cover)
+- [ ] Labels follow applicable project style; RAT fallback examples: `a_` (assert), `m_` (assume), `c_` (cover)
 - [ ] Unknown check: use `$isunknown`
 - [ ] Verify assertion reachability with cover properties
-- [ ] Port names match RTL (i_/o_, sys_clk, sys_rst_n)
+- [ ] Port references match actual RTL declarations and directions; clock/reset expressions implement specified domain, polarity and timing
 </Final_Checklist>

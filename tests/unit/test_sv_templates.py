@@ -94,7 +94,7 @@ def test_widths_used_in_port_ranges_are_declared(template):
 
 
 def test_templates_pass_the_plugin_convention_checker(tmp_path):
-    """check_conventions.sh is pure bash, so it runs in CI without EDA tools."""
+    """The checker uses Bash and the existing Python runtime; no EDA tools are needed."""
     for template in SV_TEMPLATES:
         (tmp_path / template.name).write_text(_render(template))
     result = subprocess.run(

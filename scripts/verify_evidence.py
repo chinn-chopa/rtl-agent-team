@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.7
+# rat-version: 1.0.8
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -228,6 +228,9 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     filelists: set[Path] = set()
     defines: list[str] = []
     filelist_args: list[str] = []
+    # Keep resolved +incdir+ operands separate for native literal argv. The
+    # serialized filelist arguments remain unchanged for POSIX consumers.
+    incdir_groups: list[list[Path]] = []
 
     def resolve(value: str, base: Path) -> Path:
         value = os.path.expandvars(value)
@@ -267,6 +270,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
                 directories = [resolve(part, path.parent) for part in token[8:].split("+") if part]
                 for directory in directories:
                     add_include(directory)
+                incdir_groups.append(directories)
                 filelist_args.append("+incdir+" + "+".join(map(str, directories)))
             elif token.startswith("+define+"):
                 defines.extend(part for part in token[8:].split("+") if part)
@@ -302,6 +306,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     uvm=os.environ.get("UVM_HOME")
     if uvm and (Path(uvm)/"src").is_dir(): declared.append(str(Path(uvm)/"src"))
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
+    incdir_groups.extend([directory] for directory in include_dirs)
     filelist_args.extend("+incdir+" + str(directory) for directory in include_dirs)
     [add_source(resolve(path, root)) for path in sources]
     explicit_sources = ordered_sources.copy()
@@ -309,7 +314,8 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         read_list(resolve(filelist, root))
     if details is not None:
         details.update(sources=ordered_sources, explicit_sources=explicit_sources, includes=include_dirs.copy(),
-                       defines=defines, filelists=sorted(filelists), filelist_args=filelist_args)
+                       defines=defines, filelists=sorted(filelists), filelist_args=filelist_args,
+                       incdir_groups=incdir_groups)
     # Include files can themselves include another file. Hash their complete
     # search directories conservatively rather than attesting only to the DUT.
     [add_include(path.parent) for path in ordered_sources if path.suffix in (".sv", ".v")]
