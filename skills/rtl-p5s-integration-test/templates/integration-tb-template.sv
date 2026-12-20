@@ -1,7 +1,9 @@
 // integration_tb_{{TOP_NAME}}.sv — Tier 4 Integration Testbench
 // Verifies cross-module connectivity, data flow, and handshake correctness
 //
-// Conventions:
+// RAT fallback example only. Adapt all names, connections, legal types and clock/reset
+// behavior to the actual DUT and approved project style; never rename the DUT for this scaffold.
+// Example conventions:
 //   - DUT instance: u_dut (top-level wrapper)
 //   - Sub-module instances: u_{module_name}
 //   - Clock: {{DOMAIN}}_clk, Reset: {{DOMAIN}}_rst_n

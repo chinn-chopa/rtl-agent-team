@@ -125,6 +125,32 @@ _setup_tracking() {
 # Accepts newline-separated file paths via $1.
 _track_and_invalidate() {
   _TI_FILES="$1"
+  # Replace the watermark rather than touching a possibly read-only old inode.
+  # Serialize replacement so concurrent writers cannot publish an older temp
+  # file after a newer watermark. Contention/failure gets its own receipt.
+  _TI_CLOSURE="$STATE_DIR/p5a-rtl-changed"
+  _TI_LOCKED=false
+  _TI_RECORDED=false
+  if FLOCK_TIMEOUT=0 acquire_lock "$_TI_CLOSURE" strict; then
+    _TI_LOCKED=true
+    if ratu_state_write "$_TI_CLOSURE" </dev/null; then
+      _TI_RECORDED=true
+    fi
+  fi
+  if [ "$_TI_RECORDED" != true ]; then
+    # The unique receipt is outside Rule 5's tracking cleanup namespace.
+    if _TI_RECOVERY=$(mktemp "$STATE_DIR/p5a-rtl-changed-recovery.XXXXXX"); then
+      printf '%s\n' "[RAT] P5A watermark replacement unavailable; recorded recovery receipt: $_TI_RECOVERY" >&2
+    else
+      # Do not release an acquired lock: it is the remaining durable evidence
+      # that invalidation is incomplete. Only explicit recovery may retire it.
+      printf '%s\n' "[RAT] Cannot persist P5A invalidation. Stop downstream work and recover state; the RTL edit is not safely recorded." >&2
+      return 1
+    fi
+  fi
+  if [ "$_TI_LOCKED" = true ]; then
+    release_lock "$_TI_CLOSURE"
+  fi
   if acquire_lock "$TRACK_FILE"; then
     rm -f "$STATE_DIR/rtl-verify-done" "$STATE_DIR/rtl-verify-waiver"
     printf '%s\n' "$_TI_FILES" | while IFS= read -r _ti_f; do
@@ -148,6 +174,76 @@ _prepare_gate_output() {
   P6_MSG=$(_check_p6_stale "$CWD" "$STATE_DIR")
 }
 
+# Keep case syntax outside command substitutions for the stock macOS Bash 3.2.
+_is_phase_document() {
+  case "$1" in
+    docs/phase-1-research/*|docs/phase-2-architecture/*|docs/phase-3-uarch/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Shared phase-document cascade for legacy file_path events and measured patches.
+# Emits a plain warning (if any); the caller owns the single JSON envelope.
+_phase_document_change() {
+    FILE_PATH=$1
+    # Spec Change Cascade: upstream phase doc modified → check downstream staleness
+    _CASCADE_WARN=""
+    _CASCADE_PHASE=""
+    _CASCADE_DOWNSTREAM=""
+    case "$FILE_PATH" in
+      docs/phase-1-research/*|*/docs/phase-1-research/*) _CASCADE_PHASE=1; _CASCADE_DOWNSTREAM="P2, P3, P4, P5" ;;
+      docs/phase-2-architecture/*|*/docs/phase-2-architecture/*) _CASCADE_PHASE=2; _CASCADE_DOWNSTREAM="P3, P4, P5" ;;
+      docs/phase-3-uarch/*|*/docs/phase-3-uarch/*) _CASCADE_PHASE=3; _CASCADE_DOWNSTREAM="P4, P5" ;;
+    esac
+    if [ -n "$_CASCADE_PHASE" ]; then
+      _HAS_DOWNSTREAM=false
+      case "$_CASCADE_PHASE" in
+        1|2)
+          [ -d "$CWD/docs/phase-3-uarch" ] && [ -n "$(ls "$CWD/docs/phase-3-uarch/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
+          ;;
+      esac
+      if [ "$_HAS_DOWNSTREAM" = "false" ]; then
+        [ -d "$CWD/rtl" ] && [ -n "$(ls "$CWD/rtl/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
+      fi
+      if [ "$_HAS_DOWNSTREAM" = "true" ]; then
+        _setup_tracking
+        _CASCADE_SEV="WARNING"
+        case "$FILE_PATH" in *.json) _CASCADE_SEV="CRITICAL" ;; esac
+        mkdir -p "$STATE_DIR"
+        # The writer waits for the short kernel-locked resolver. A resolver
+        # unable to acquire the lock never clears markers. No unlocked refresh.
+        if _CASCADE_PY=$(rat_select_python 2>/dev/null) &&
+           _CASCADE_RESULT=$("$_CASCADE_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$STATE_DIR" --mark-cascade "$_CASCADE_PHASE"); then
+          if [ "$_CASCADE_RESULT" = created ]; then
+            _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
+          fi
+        else
+          _CASCADE_WARN="[SPEC CASCADE CRITICAL] Could not record stale state under the shared lock. Stop downstream dispatch and recover the state before validation."
+        fi
+      fi
+    fi
+    # Audit: log artifact_write
+    _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
+    if [ -f "$_AUDIT_LIB" ]; then
+      . "$_AUDIT_LIB"
+      _ART_SID=$(audit_session_id "$CWD")
+      if [ -n "$_ART_SID" ] && [ -d "$RAT_DIR/audit/$_ART_SID" ]; then
+        _ART_SAFE=$(jsonu_escape "$FILE_PATH")
+        audit_trace_append "$CWD" \
+          "{\"event\":\"artifact_write\",\"agent\":\"system\",\"detail\":\"${_ART_SAFE}\",\"status\":\"success\"}" \
+          >/dev/null
+      fi
+    fi
+    printf '%s' "$_CASCADE_WARN"
+}
+
+# A single resolver serves legacy file_path delivery and measured report writes.
+_CPV_REL="reviews/cross-phase-contract-validation.md"
+_resolve_phase_validation() {
+  _CPV_PY=$(rat_select_python 2>/dev/null) || return 1
+  "$_CPV_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$RAT_DIR/state" --resolve-validation
+}
+
 # --- End shared helpers ---
 
 # Extract file_path from tool input
@@ -168,16 +264,43 @@ if [ "$HOOK_EVENT" = PreToolUse ]; then
   emit_post_continue
 fi
 
+VALIDATION_MEASURED=false
 if [ -n "$TOOL_USE_ID" ]; then
   if CHANGED_FILES=$(measure_changes); then
     if [ -n "$CHANGED_FILES" ]; then
-      _setup_tracking
-      PENDING_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
-        if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
-      done)
-      [ -z "$PENDING_FILES" ] || _track_and_invalidate "$PENDING_FILES"
-      _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
-      emit_post_continue
+      if [ "$HOOK_EVENT" = PostToolUse ] && \
+         [ "$(printf '%s\n' "$CHANGED_FILES" | wc -l | tr -d ' ')" = 1 ] && \
+         [ "$(ratu_normalize_path "$CHANGED_FILES" "$SESSION_CWD" "$CWD")" = "$_CPV_REL" ]; then
+        # A report-only successful paired event may resolve staleness. Mixed
+        # edits cannot establish that the revised specification was validated.
+        VALIDATION_MEASURED=true
+        FILE_PATH="$CWD/$_CPV_REL"
+      else
+        _setup_tracking
+        HDL_FILES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+          _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+          if ! _is_phase_document "$_changed_rel" && [ "$_changed_rel" != "$_CPV_REL" ]; then
+            printf '%s\n' "$_changed"
+          fi
+        done)
+        if [ -n "$HDL_FILES" ]; then
+          PENDING_FILES=$(printf '%s\n' "$HDL_FILES" | while IFS= read -r _changed; do
+            if ! _rat_in_ppa_scope "$_changed"; then printf '%s\n' "$_changed"; fi
+          done)
+          if [ -n "$PENDING_FILES" ]; then
+            _track_and_invalidate "$PENDING_FILES" || exit 2
+          fi
+          _check_p6_stale "$CWD" "$STATE_DIR" >/dev/null
+        fi
+        DOC_MESSAGES=$(printf '%s\n' "$CHANGED_FILES" | while IFS= read -r _changed; do
+          _changed_rel=$(ratu_normalize_path "$_changed" "$SESSION_CWD" "$CWD")
+          if _is_phase_document "$_changed_rel"; then
+            _message=$(_phase_document_change "$_changed_rel")
+            [ -z "$_message" ] || printf '%s\n' "$_message"
+          fi
+        done)
+        emit_post_context "$DOC_MESSAGES"
+      fi
     fi
     # HDL no-op or excluded output. Non-HDL edits still run the artifact hooks below.
     case "$FILE_PATH" in *.sv|*.svh|*.v|*.vh) emit_post_continue ;; esac
@@ -205,7 +328,7 @@ case "$FILE_PATH" in
       printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"ppa-loop scope edit — skipping rtl-edit staleness"}}'
       exit 0
     fi
-    _track_and_invalidate "$FILE_PATH"
+    _track_and_invalidate "$FILE_PATH" || exit 2
     _prepare_gate_output
     emit_post_context "[RTL Verify Gate] $(basename "$FILE_PATH") modified ($COUNT unverified RTL files). Run functional simulation for changed RTL; lint alone does not verify behavior. scripts/run_sim.sh records content-bound evidence after PASS. $P6_MSG"
     ;;
@@ -230,92 +353,17 @@ esac
 
 case "$FILE_PATH" in
   docs/phase-1-research/*|*/docs/phase-1-research/*|docs/phase-2-architecture/*|*/docs/phase-2-architecture/*|docs/phase-3-uarch/*|*/docs/phase-3-uarch/*)
-    # Spec Change Cascade: upstream phase doc modified → check downstream staleness
-    _CASCADE_WARN=""
-    _CASCADE_PHASE=""
-    _CASCADE_DOWNSTREAM=""
-    case "$FILE_PATH" in
-      docs/phase-1-research/*|*/docs/phase-1-research/*) _CASCADE_PHASE=1; _CASCADE_DOWNSTREAM="P2, P3, P4, P5" ;;
-      docs/phase-2-architecture/*|*/docs/phase-2-architecture/*) _CASCADE_PHASE=2; _CASCADE_DOWNSTREAM="P3, P4, P5" ;;
-      docs/phase-3-uarch/*|*/docs/phase-3-uarch/*) _CASCADE_PHASE=3; _CASCADE_DOWNSTREAM="P4, P5" ;;
-    esac
-    if [ -n "$_CASCADE_PHASE" ]; then
-      _HAS_DOWNSTREAM=false
-      case "$_CASCADE_PHASE" in
-        1|2)
-          [ -d "$CWD/docs/phase-3-uarch" ] && [ -n "$(ls "$CWD/docs/phase-3-uarch/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
-          ;;
-      esac
-      if [ "$_HAS_DOWNSTREAM" = "false" ]; then
-        [ -d "$CWD/rtl" ] && [ -n "$(ls "$CWD/rtl/" 2>/dev/null)" ] && _HAS_DOWNSTREAM=true
-      fi
-      if [ "$_HAS_DOWNSTREAM" = "true" ]; then
-        _setup_tracking
-        _CASCADE_SEV="WARNING"
-        case "$FILE_PATH" in *.json) _CASCADE_SEV="CRITICAL" ;; esac
-        mkdir -p "$STATE_DIR"
-        _CASCADE_MARKER="$STATE_DIR/spec-cascade-stale-p${_CASCADE_PHASE}"
-        if [ -f "$_CASCADE_MARKER" ]; then
-          # Noise mitigation: marker already set for this phase → refresh its
-          # mtime silently. The [SPEC CASCADE] warning is emitted only on the
-          # stale transition edge (marker creation), not on every doc edit.
-          touch "$_CASCADE_MARKER"
-        else
-          touch "$_CASCADE_MARKER"
-          _CASCADE_WARN="[SPEC CASCADE ${_CASCADE_SEV}] Phase ${_CASCADE_PHASE} document modified. Downstream artifacts (${_CASCADE_DOWNSTREAM}) may be inconsistent. Run /rtl-agent-team:cross-phase-contract-validator to verify (validation PASS clears the spec-cascade-stale-p${_CASCADE_PHASE} marker)."
-        fi
-      fi
-    fi
-    # Audit: log artifact_write
-    _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
-    if [ -f "$_AUDIT_LIB" ]; then
-      . "$_AUDIT_LIB"
-      _ART_SID=$(audit_session_id "$CWD")
-      if [ -n "$_ART_SID" ] && [ -d "$RAT_DIR/audit/$_ART_SID" ]; then
-        _ART_SAFE=$(jsonu_escape "$FILE_PATH")
-        audit_trace_append "$CWD" \
-          "{\"event\":\"artifact_write\",\"agent\":\"system\",\"detail\":\"${_ART_SAFE}\",\"status\":\"success\"}" \
-          >/dev/null
-      fi
-    fi
-    if [ -n "$_CASCADE_WARN" ]; then
-      _SAFE_WARN=$(printf '%s' "$_CASCADE_WARN" | sed 's/"/\\"/g')
-      printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$_SAFE_WARN"
-      exit 0
-    fi
-    emit_post_continue
+    emit_post_context "$(_phase_document_change "$FILE_PATH")"
     ;;
   docs/*|*/docs/*|reviews/*|*/reviews/*)
-    # Spec cascade auto-resolution: when the cross-phase-contract-validator
-    # report is written with a PASS verdict, clear spec-cascade-stale-p*
-    # markers (hook-side enforcement — not dependent on LLM compliance).
-    # FAIL wins over PASS (fail-safe): a report containing a FAIL verdict
-    # anywhere never clears markers.
-    _CPV_RESOLVED=false
-    case "$FILE_PATH" in
-      reviews/cross-phase-contract-validation.md|*/reviews/cross-phase-contract-validation.md)
-        _CPV_REPORT="$FILE_PATH"
-        case "$_CPV_REPORT" in
-          /*) : ;;
-          *) _CPV_REPORT="$CWD/$_CPV_REPORT" ;;
-        esac
-        _CPV_CANONICAL="${CWD%/}/reviews/cross-phase-contract-validation.md"
-        if [ "$_CPV_REPORT" = "$_CPV_CANONICAL" ] && \
-           [ ! -L "${CWD%/}/reviews" ] && \
-           [ ! -L "$_CPV_REPORT" ] && \
-           [ -f "$_CPV_REPORT" ] && \
-           [ -z "$(find "$_CPV_REPORT" -type f ! -links 1 -print -quit 2>/dev/null)" ] && \
-           ! grep -qE 'Verdict[^A-Za-z]*FAIL' "$_CPV_REPORT" 2>/dev/null && \
-           grep -qE 'Verdict[^A-Za-z]*PASS' "$_CPV_REPORT" 2>/dev/null; then
-          _setup_tracking
-          for _cpv_m in "$STATE_DIR"/spec-cascade-stale-p*; do
-            [ -e "$_cpv_m" ] || continue
-            rm -f "$_cpv_m"
-            _CPV_RESOLVED=true
-          done
-        fi
-        ;;
-    esac
+    # A paired report event must be measured, not a replay, no-op or a
+    # missing snapshot. Preserve the legacy unpaired write route with the
+    # same canonical-path and freshness checks.
+    _CPV_MESSAGE=""
+    if [ "$FILE_PATH" = "$_CPV_REL" ] && \
+       { [ "$VALIDATION_MEASURED" = true ] || [ -z "$TOOL_USE_ID" ]; }; then
+      _CPV_MESSAGE=$(_resolve_phase_validation) || _CPV_MESSAGE=""
+    fi
     # Non-phase docs/reviews: audit only
     _AUDIT_LIB="$SCRIPT_DIR/lib/audit-util.sh"
     if [ -f "$_AUDIT_LIB" ]; then
@@ -328,11 +376,7 @@ case "$FILE_PATH" in
           >/dev/null
       fi
     fi
-    if [ "$_CPV_RESOLVED" = "true" ]; then
-      printf '{"continue":true,"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[SPEC CASCADE RESOLVED] cross-phase contract validation PASS — spec-cascade-stale markers cleared."}}\n'
-      exit 0
-    fi
-    emit_post_continue
+    emit_post_context "$_CPV_MESSAGE"
     ;;
   *)
     # Not an RTL file, no action needed

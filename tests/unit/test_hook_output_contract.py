@@ -145,7 +145,7 @@ def _code_lines(name):
 STOP_NON_GATES = set()
 
 # A line that ends the script: an emit_* helper, exit, or stopu_gate, which always exits.
-EXIT = re.compile(r"\bemit_\w+|\bexit\b|\bstopu_gate\b")
+EXIT = re.compile(r"\bemit_\w+|\bexit\b|\bstopu_gate\b|\bstopu_refuse_completion_state\b")
 
 
 def test_stop_gate_list_matches_hooks_json():
@@ -157,6 +157,30 @@ def test_stop_gate_list_matches_hooks_json():
             assert match, f"a Stop hook this contract cannot check: {hook}"
             registered.add(match.group(1))
     assert registered - STOP_NON_GATES == set(STOP_GATES)
+
+
+def _completion_admission_exits(name, lines, chain):
+    """Only explicit ownership admission may bypass completion's budget.
+
+    An unavailable or foreign loop has no authority to write that budget.
+    Check the exact branch shape, not an unrestricted early-exit allowance.
+    """
+    if name != "rtl-skill-completion-gate.sh":
+        assert not any("stopu_refuse_completion_state" in line for _, line in lines)
+        return []
+    code = [(i, line.strip()) for i, line in lines if i < chain and line.strip()]
+    call = 'skillu_prepare_completion "$RAT_DIR" "$INPUT" || COMPLETION_SCOPE=$?'
+    start = next(n for n, (_, line) in enumerate(code) if line == call)
+    scope = code[start - 1:start + 7]
+    assert [line for _, line in scope[:5]] == [
+        "COMPLETION_SCOPE=0", call, 'case "$COMPLETION_SCOPE" in',
+        "0|4) ;;", "1) emit_post_continue ;;",
+    ]
+    assert re.fullmatch(r'2\) stopu_refuse_completion_state "\$INPUT" "[^"\n]+" ;;', scope[5][1])
+    assert re.fullmatch(r'\*\) stopu_refuse_completion_state "\$INPUT" "[^"\n]+" ;;', scope[6][1])
+    assert scope[7][1] == "esac"
+    assert [i for i, line in lines if "stopu_refuse_completion_state" in line] == [scope[5][0], scope[6][0]]
+    return [i for i, line in scope if EXIT.search(line)]
 
 
 def _allowed_early_exits(lines, chain):
@@ -181,7 +205,9 @@ def test_stop_gate_counts_every_stop_before_any_other_exit(name):
     early = [i for i, line in lines if i < chain and EXIT.search(line)]
     skips = [i for i, line in lines if i < chain and "teamu_should_skip_gate" in line]
     assert skips, "the team skip must come before the chain count"
-    assert early == _allowed_early_exits(lines, chain)
+    # Every admitted Stop still counts; ownership refusal is not a gate verdict.
+    allowed = _allowed_early_exits(lines, chain) + _completion_admission_exits(name, lines, chain)
+    assert early == sorted(allowed)
     assert any(i >= skips[0] for i in early), "the team skip must exit"
 
 
@@ -215,6 +241,10 @@ def test_stop_gate_blocks_only_through_the_breaker(name):
     code = "\n".join(line for _, line in _code_lines(name))
     assert "emit_stop_block" not in code
     assert "emit_stop_notice" not in code  # a direct notice would repeat on every chained Stop
+    # The read-only admission diagnostic is restricted to the pre-chain branch.
+    lines = _code_lines(name)
+    chain = next(i for i, line in lines if line.startswith("STOP_CHAIN=$(stopu_chain_active"))
+    _completion_admission_exits(name, lines, chain)
     assert not re.search(r'\\?"decision\\?"\s*:', code)
     # Raw JSON built in the gate, as a printf'd notice or a jq object, bypasses the breaker too.
     assert "systemMessage" not in code

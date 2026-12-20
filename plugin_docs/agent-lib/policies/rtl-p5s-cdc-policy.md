@@ -2,18 +2,8 @@
 
 ## CDC Coding Conventions
 
-CDC analysis MUST recognize the project clock/reset naming conventions (CLAUDE.md):
-- Clocks: `clk` (single domain) or `{domain}_clk` (multiple domains, e.g., `sys_clk`, `axi_clk`, `pixel_clk`)
-  - NOT `clk_i`, `clk_sys` — these are non-conformant
-- Resets: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`, `axi_rst_n`)
-  - NOT `rst_ni` — this is non-conformant
-- Clock/reset ports: `i_` prefix not required (exception). All other ports require `i_`/`o_`/`io_`
-- Existing memory wrappers keep their declared clock pin names, including `dpreg.wclk` and `dpreg.rclk`. Trace those connections to their project clock domains.
-- Synchronizer instances: `u_` prefix (e.g., `u_sync_axi_to_sys`)
-- Gray code modules: `u_` prefix (e.g., `u_gray_encoder`)
-
-If RTL uses non-conformant clock/reset names, flag as a CONVENTION VIOLATION in the report
-in addition to any CDC violations.
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+Identify clock/reset domains by actual RTL connections and constraints, not by identifier spelling. Existing memory wrappers keep their declared clock pins, including `dpreg.wclk` and `dpreg.rclk`. Report actual style violations separately from CDC defects; an approved alternate name is not a violation.
 
 ## Escalation & Stop Conditions
 
@@ -24,9 +14,9 @@ in addition to any CDC violations.
 
 ## Final Checklist
 
-- [ ] All clock domains identified in RTL (expect `{domain}_clk` format)
+- [ ] All actual clock domains identified in RTL
 - [ ] All cross-domain paths analyzed
-- [ ] Non-conformant clock/reset names flagged as CONVENTION violations
+- [ ] Actual deviations from applicable project style reported separately from CDC violations
 - [ ] Coordinator saved the checker inventory and measured results in the report for this scope
 - [ ] Constraint writer saved the matching scoped SDC and cited the requirement for each bound
 - [ ] Timing report shows each required bound is effective, or that check is explicitly open

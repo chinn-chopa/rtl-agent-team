@@ -1,8 +1,7 @@
 """Resolve phase review opt-in and run one read-only Codex exchange."""
 
 import argparse
-from contextlib import suppress
-import fcntl
+from contextlib import ExitStack, suppress
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,9 @@ import tempfile
 
 SKILL = Path(__file__).resolve().parents[1]
 MODEL_RESOLVER = SKILL.parents[1] / "scripts" / "resolve_agent_model.py"
+sys.path.insert(0, str(MODEL_RESOLVER.parent))
+from rat_file_lock import exclusive_file_lock  # noqa: E402
+
 PHASE_IDS = ("1", "2", "3", "4", "5", "5a", "5b", "6", "7")
 
 
@@ -62,9 +64,9 @@ def read_response(output):
 def run(args):
     folder = args.root / ".rat" / "cross-review" / f"phase-{args.phase}"
     folder.mkdir(parents=True, exist_ok=True)
-    with (folder / ".review.lock").open("a") as lock:
+    with (folder / ".review.lock").open("a+b") as lock, ExitStack() as cleanup:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            cleanup.enter_context(exclusive_file_lock(lock, blocking=False))
         except BlockingIOError as error:
             raise ValueError("another review owns this phase") from error
         marker = args.root / ".rat" / "state" / f"cross-review-phase-{args.phase}-done"

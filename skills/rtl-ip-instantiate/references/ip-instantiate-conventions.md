@@ -1,5 +1,7 @@
 # IP Instantiation Conventions
 
+Follow approved project RTL naming and coding style; use RAT defaults only where no approved project convention exists. Read applicable project instructions and `project.rtl_style` in root `rat_config.json` when set (see `systemverilog`). Preserve approved interface names and behavior. Resolve material conflicts before modifying interfaces. Configured lint, functional verification and semantic checks remain required. The tables and mapping examples in this reference describe RAT fallback only; they are not instructions to rename project interfaces.
+
 A quick reference for `rtl-ip-instantiate`. Stays under 150 lines so it can be
 consulted in one read.
 

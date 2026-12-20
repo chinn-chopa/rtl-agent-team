@@ -203,3 +203,274 @@ empty tests and cycle timeout. Real remote/commercial qualification is scoped to
 the user's site and does not establish all tool, foundry or signoff capabilities.
 Keep real hostnames, connection settings and raw qualification reports outside the
 plugin repository; public examples and fixtures use synthetic site data only.
+
+### Native Windows regular-file portability boundary
+
+The evidence index writers (local completion and remote evidence import) and
+the PPA state writers share the persistent regular-file kernel lock helper.
+POSIX retains flock on the same lock paths; Windows uses a byte-range lock.
+A lock file is never replaced or deleted while participants may own it.
+Install/update the required helper before its dependent project templates;
+a different, unrecognized project copy must be reviewed, not silently used.
+
+Regular-file portability does not imply support for experiment ownership
+or shell wrappers. Local evidence commands may record a completed externally
+executed run, but synthetic tests are not native EDA or hook acceptance.
+
+### Windows pending-run identity
+
+A pending-run record may cover its unchanged sources only while its
+recorded process identity matches a live process on the same host. On
+Windows the identity is a positive PID plus its creation FILETIME from
+`GetProcessTimes`; a process handle is opened with query-limited and
+synchronize access only. A zero-timeout `WaitForSingleObject` must report
+that the process has not exited. Access failures, invalid PIDs and old
+empty or PID-only identities cannot cover a pending run. The handle is
+closed on every acquired-handle path. Never use `os.kill(pid, 0)` as a
+Windows liveness check.
+
+This is a point-in-time liveness observation, not process ownership or
+verification success. Pending runs do not clear tracked RTL or publish
+PASS.
+
+### Native Windows local executable execution
+
+The native Windows local/auto backend accepts literal executable arguments
+(`eda_runner.py run --root <project> -- <program.exe> ...`). It consumes
+configured executable and license-wait arguments and the inherited environment.
+Only a resolved .exe is launched, with the explicit application name, Unicode
+environment and Windows argv quoting. Input is noninteractive (NUL).
+Shell command strings, .cmd/.bat, shell environment setup, context shims,
+experiment dispatch/cleanup, Docker and SSH/LSF remain unsupported on
+native Windows. There is no Docker fallback on Windows.
+
+A private noninheritable Job Object with KILL_ON_JOB_CLOSE is assigned at
+CreateProcessW via PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 or later).
+The child inherits only its NUL input and merged output pipe, never the job
+handle. A failed job assignment or incompatible host job policy fails
+before target execution; there is no uncontained retry. Normal CreateProcess
+descendants remain in the job; externally brokered services or remote
+scheduler jobs are outside this contract.
+
+One reader drains available output bytes without waiting for a newline.
+The complete log is authoritative. A bounded, best-effort stdout mirror
+does not block the monitor if the external consumer stops reading. The
+receipt's `console_complete` is false if stdout could not be fully delivered;
+the short-lived CLI may discard the remaining mirror on exit, never the log.
+As with the POSIX runner, a blocked or failing log filesystem is outside
+hard real-time guarantees. A new execution invalidates a prior receipt before
+opening its log, so a failed launch cannot reuse old success evidence.
+The wall timeout remains active during output and after the root exits;
+an optional stall timeout measures lack of output. The runner waits for
+the job to have no active processes before returning the root exit code.
+On timeout/stall/interruption, terminate the job, confirm its active count
+reaches zero within a bounded cleanup window, and preserve the log and
+result receipt (124/TIMEOUT, 125/STALL, 130/INTERRUPTED). An unconfirmed
+cleanup is an execution error, not success. Abrupt runner termination
+closes its last job handle and the kernel terminates remaining members.
+An ordinary tool exit is transport evidence, not a functional PASS.
+
+### Native Windows project-runner verification
+
+The local/auto backend supports `verify-run` with a project-owned native
+executable or an identifiable Python `.py` project script. Use the actual
+Python executable (for example `C:/Python/python.exe -u sim/regress.py`),
+not an inline command, Python launcher, module invocation, Make or a shell.
+The same native resolver used by process creation resolves the executable
+before the snapshot. The receipt records the requested and actual argv,
+and hashes the resolved executable (including an external Python interpreter),
+the project runner, declared sources, filelists and resolved include files.
+The executable must be present in the bound source set when checking a PASS.
+Recheck the resolved input set at completion as well as the existing content
+hashes. This remains a trusted project-runner contract, not a sandbox or
+a complete trace of interpreter modules, DLLs and files opened by the runner.
+
+Use forward slashes inside Windows filelists, quoting paths with spaces.
+Backslash-bearing filelist syntax and drive-relative/root-relative ambiguous
+paths are rejected rather than parsed with POSIX escaping. Direct CLI source
+and runner paths may use ordinary absolute or relative Windows paths.
+
+For `--log`, provide a new, nonexistent summary path inside the project for
+each run; existing summaries are refused before launch and never deleted.
+Windows creation time is not POSIX change time. The resulting summary must
+be a new regular unlinked file at that path, with mtime no more than two
+seconds before the run began (local filesystem timestamp resolution).
+Keep a private copy for verification. The full console log is authoritative
+for failure signatures even if stdout mirroring was incomplete. A launch
+error finalizes the recorded run as unsuccessful; a timeout, stall, changed
+or unresolved input, missing/stale summary, or absent completion marker
+does not grant PASS. The same completion/verdict and failed-case rerun
+rules apply as on POSIX. This is native runner/evidence contract coverage;
+real EDA, native shell wrappers and hook acceptance are separate.
+
+### Native Windows run_sim.sh — Icarus compile/run
+
+The existing wrapper detects Git Bash/MSYS on Windows, uses its selected
+native Python, converts declared paths explicitly and disables automatic MSYS
+argv rewriting for the handoff. The existing EDA runner owns the native
+processes and evidence lifecycle; it launches literal Icarus and vvp argv
+through the Job Object adapter, not shell command strings. The original
+POSIX wrapper route is unchanged.
+
+This first native wrapper slice supports local/auto Icarus compile/run and
+compile-only, direct sources, nested filelists with supported include/define
+directives, explicit top, defines/parameters, seed/timeout plusargs and trace.
+The resolved input set, executable hashes and actual compile/run argv are
+recorded. Both phase logs are authoritative files, not potentially truncated
+console mirrors. Each invocation allocates a unique run directory under the
+requested in-project output directory; previous artifacts and logs are not
+reused or overwritten. The native Python runner PID is used for pending
+evidence. The standard evidence classifier, tracked-source and failed-case
+rerun rules are retained.
+
+Run-only, free-form tool/simulation flag strings, DPI/C++ harnesses, other
+simulators, filelist library directives, shell setup and remote backends are
+explicitly outside this slice. Native Icarus accepts RAT_EXPERIMENT_ID:
+project-relative output paths map beneath experiment/<id>/ (explicit paths
+already beneath that experiment are preserved). A native Python owner holds
+the existing portable kernel lock from namespace preparation through evidence
+publication. Persistent lock files live in experiment/.rat-locks, keyed by
+case-folded ID; do not remove or replace them. Linked/reparse and reserved
+directory components are rejected. Each invocation still uses fresh run
+directories. Managed native output paths (including raw run logs, verify-run
+summaries, Icarus/slang/cocotb output directories) cannot enter experiment/
+without ownership, including through an existing directory junction. This
+guards the runner's declared writes, not arbitrary trusted tool or project
+code or concurrent external filesystem changes.
+
+Native ownership persists an atomic state receipt next to the lock, recording
+the owner PID, process identity, host and directory generation (volume, file
+index, creation time). Receipts require a matching plain directory at every
+transition; missing, malformed, old-schema and foreign-host receipts do not
+authorize existing namespaces. Before starting any tool it records
+"executing"; only a normal return from the Job Object runner (confirmed empty
+process tree) restores "active". After the adapter finishes its evidence or
+report lifecycle normally, it publishes "drained". Nonzero tool exit with
+confirmed process-tree termination is safe for cleanup; interrupted ownership
+or uncertain termination is not. Releasing the lock or observing a dead PID
+alone does not establish a drain receipt.
+
+For a local Windows workspace, clean --local --experiment <id> or
+clean --local --all takes the same persistent per-ID lock and deletes only a
+plain directory with a valid drained receipt. Busy, unknown and uncertain
+namespaces are preserved, reported and return status 3 (other drained IDs
+can still be cleaned). The lock file survives cleanup without replacement. Only after successful
+deletion is the receipt atomically changed to "removed", with no directory
+generation. A drained ID can be reused only with its original directory; a
+removed ID must create its directory exclusively under the lock. A stale
+drain receipt never authorizes a replacement namespace.
+Existing namespaces without a native receipt and aborted owners cannot be
+reused automatically. On native Windows with a local/auto backend,
+`recover --root <project> --experiment <id>` explicitly recovers a stranded
+"active" receipt: after acquiring the same persistent lock, it validates the
+receipt and directory generation and changes only the receipt to "drained".
+An active receipt positively excludes an outstanding native tool invocation
+under the ownership protocol. An already drained receipt is an idempotent
+success. Recovery does not delete results, resume the interrupted campaign,
+or publish verification evidence. Unknown, replaced, removed or "executing"
+namespaces are not recovered by this command. Choose a fresh ID if the
+process-tree drain cannot be established; there is no force-delete or
+age-based override. POSIX local cleanup preserves
+.rat-locks and its associated native IDs; simultaneous mixed-host writers
+are not supported.
+
+Native replay is represented by the actual recorded argv/cwd and inputs,
+not generated POSIX replay scripts.
+No change is made to POSIX replay or run-only behavior. The separate Windows
+CI job installs the native Icarus package from MSYS2 UCRT64 and executes
+synthetic HDL positive, mutation, compile-only, invalid-HDL and installed
+template tests. The package version is logged; it is not a new ADT dependency.
+
+### Native Windows run_lint.sh — slang
+
+The original Git Bash/MSYS lint wrapper supports local/auto native slang
+(`--tool slang` or the explicit project lint preference). It uses the same
+native Job Object runner and filelist/input resolver as simulation. Windows
+paths are converted once at the wrapper boundary; executable arguments remain
+literal. The existing RTL strict (`-Weverything`) versus testbench relaxed
+(`--allow-dup-initial-drivers`) policy, includes, defines, optional top and tool
+exit status are preserved. No new warning-as-error policy is implied.
+
+Full tool output is saved in a unique `slang_lint_*.log` within the requested
+in-project output directory, accompanied by the existing execution receipt
+with actual argv and termination. The summary is read from the complete log,
+not the best-effort console mirror. Native lint never creates functional
+verification evidence or clears tracked RTL. POSIX lint behavior is unchanged.
+Other linters, waiver/script options, filelist library directives, shell setup,
+remote backends are explicitly unsupported in this slice. Slang accepts
+RAT_EXPERIMENT_ID using the same persistent per-ID lock and output mapping
+as native Icarus; it holds ownership through receipt publication and summary
+generation, without publishing functional verification evidence.
+The Windows Icarus CI job additionally downloads the official slang v12.2
+Windows x86-64 archive, verifies its pinned SHA-256 before extraction and
+execution, and runs real semantic lint positive/negative, strict/TB,
+unsupported-route and installed-template tests. It does not install slang on
+the user's PC or change ADT's tool requirements.
+
+### Native Windows run_regression.sh — cocotb 2.1 / Icarus
+
+Native cocotb campaigns accept RAT_EXPERIMENT_ID through the same persistent
+per-ID lock and output mapping as native Icarus and Slang. Ownership spans the
+whole campaign, including compile, all seeds, reports, and functional
+verification evidence publication. Failed-case identity and exact rerun
+requirements do not change; the original and installed runner paths remain
+separately bound.
+
+Native Windows requires an explicit input contract, not an implicit conversion
+of the project's Makefile. For example, from Git Bash in a RAT project:
+
+```bash
+bash sim/scripts/run_regression.sh --sim icarus --native-filelist rtl/files.f \
+  --top dut --test-module test_dut --tb-dir sim --no-coverage --parallel 1 --seeds "1 42"
+```
+
+This opt-in slice uses the selected native RAT Python with cocotb 2.1.0.
+The existing Makefile route and all POSIX behavior remain unchanged; native
+Makefile execution, coverage, parallel campaigns, remote execution and
+additional simulator/options are not supported. Explicit source filelists
+follow the same forward-slash and include contract as native Icarus.
+Test modules are distinct simple module names under the project testbench
+directory. Other runtime dependencies/imports beyond the bound testbench
+files and selected simulator/Python/cocotb binaries are not a full dependency
+trace. The project testbench is trusted code.
+
+The native adapter compiles a fresh artifact and runs each seed using the
+actual resolved vvp, the public cocotb 2.1 config interface for the VPI library
+and GPI/Python entry points, and the existing Job Object executor. Each seed
+has a fresh working directory, log and XML result; no prior result is reused.
+Implicit test selectors are refused. The existing failure threshold is
+applied sequentially. Every requested seed must execute successfully;
+a successful process exit or a console PASS alone is insufficient. Require
+a nonempty xUnit report with no failures/errors/skips and actual cocotb
+testcases matching the requested module, bound module file and random seed.
+The existing console classifier remains an additional gate. The evidence
+record retains per-seed XML hashes and revalidates them before clearing
+tracked RTL; matching failed-seed reruns use the existing case semantics.
+The CI job installs pinned cocotb 2.1.0 only on the test runner and exercises
+real native Icarus cosimulation, negative RTL and seed cases, XML deletion,
+and the managed installed wrapper. No ADT runtime or installation policy
+changes.
+
+### Native Windows CI qualification
+
+CI tests the exact source SHA (PR head or push/dispatch SHA), not an implicit
+PR merge ref. Mergeability and integrated-candidate CI remain separate gates.
+CPython 3.14 is shared by the Windows contracts and three independent native
+EDA matrix jobs (Icarus, Slang and cocotb 2.1.0), with fail-fast disabled.
+Linux retains the 3.9/3.12/3.14 matrix without fail-fast, and macOS and the
+existing POSIX runtime and template checks remain. Each native EDA job must
+execute all selected tests; a skipped test, empty report, or nonzero pytest
+exit is a failure. Artifacts retain the checkout SHA, runtime/tool versions,
+JUnit and selected synthetic fixture logs/receipts when available, with
+run/attempt/source-specific names. Icarus is still installed from the rolling
+MSYS2 repository; recording its version is not an immutable toolchain pin.
+
+The ci-gate job requires success from all mandatory job groups. Runtime-contracts
+may skip on an ordinary branch push; macOS may skip only on a feature-branch
+push (not the repository default branch or adt/stable). PR, tag and manual
+runs require both. This avoids duplicate macOS allocations for feature
+pushes with an open PR, without accepting a macOS failure, cancellation
+or unexpected skip on a required event. This is a workflow gate, not a
+change to repository branch-protection settings. A cancelled workflow is
+not qualification. Native EDA tests execute synthetic projects, not a live
+Codex session.

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.2
+# rat-version: 1.0.8
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -18,6 +17,8 @@ import sys
 import tempfile
 import time
 import uuid
+
+from rat_file_lock import locked_file
 
 
 PASS_PATTERN = r"(?im)^\s*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
@@ -227,12 +228,17 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     filelists: set[Path] = set()
     defines: list[str] = []
     filelist_args: list[str] = []
+    # Keep resolved +incdir+ operands separate for native literal argv. The
+    # serialized filelist arguments remain unchanged for POSIX consumers.
+    incdir_groups: list[list[Path]] = []
 
     def resolve(value: str, base: Path) -> Path:
         value = os.path.expandvars(value)
         if any(character in value for character in ("$", "`", ";", "|", "&", ">", "<", "\n", "\r")):
             raise ValueError(f"shell-unsafe source or filelist path: {value!r}")
         candidate = Path(value)
+        if os.name == "nt" and candidate.anchor and not candidate.is_absolute():
+            raise ValueError(f"ambiguous Windows source or filelist path: {value!r}")
         if not candidate.is_absolute():
             candidate = base / candidate
             if not candidate.exists() and (root / value).exists():
@@ -247,10 +253,16 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         filelists.add(path)
         lines = [line for line in path.read_text().splitlines()
                  if not line.lstrip().startswith(("//", "#"))]
+        if os.name == "nt" and any("\\" in line for line in lines):
+            # POSIX shlex removes unquoted backslashes, possibly binding a
+            # different existing file from the one a Windows tool reads.
+            raise ValueError("Windows evidence filelists require forward slashes; quote paths with spaces")
         tokens = shlex.split("\n".join(lines), comments=True)
         index = 0
         while index < len(tokens):
             token = tokens[index]
+            if token in ("-f", "-F", "-I", "-y", "-v") and index + 1 == len(tokens):
+                raise ValueError(f"missing path after {token} in {path}")
             if token in ("-f", "-F"):
                 index += 1
                 read_list(resolve(tokens[index], path.parent))
@@ -258,6 +270,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
                 directories = [resolve(part, path.parent) for part in token[8:].split("+") if part]
                 for directory in directories:
                     add_include(directory)
+                incdir_groups.append(directories)
                 filelist_args.append("+incdir+" + "+".join(map(str, directories)))
             elif token.startswith("+define+"):
                 defines.extend(part for part in token[8:].split("+") if part)
@@ -293,13 +306,16 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     uvm=os.environ.get("UVM_HOME")
     if uvm and (Path(uvm)/"src").is_dir(): declared.append(str(Path(uvm)/"src"))
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
+    incdir_groups.extend([directory] for directory in include_dirs)
     filelist_args.extend("+incdir+" + str(directory) for directory in include_dirs)
     [add_source(resolve(path, root)) for path in sources]
+    explicit_sources = ordered_sources.copy()
     if filelist:
         read_list(resolve(filelist, root))
     if details is not None:
-        details.update(sources=ordered_sources, includes=include_dirs.copy(),
-                       defines=defines, filelists=sorted(filelists), filelist_args=filelist_args)
+        details.update(sources=ordered_sources, explicit_sources=explicit_sources, includes=include_dirs.copy(),
+                       defines=defines, filelists=sorted(filelists), filelist_args=filelist_args,
+                       incdir_groups=incdir_groups)
     # Include files can themselves include another file. Hash their complete
     # search directories conservatively rather than attesting only to the DUT.
     [add_include(path.parent) for path in ordered_sources if path.suffix in (".sv", ".v")]
@@ -377,7 +393,48 @@ def unchanged(sources: dict[str, str], identity: dict[str, str] | None = None) -
                                  for path, expected in sources.items())
 
 
+def _windows_process_identity(pid: int) -> str:
+    """Return the creation identity of a currently live process, or no identity."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    filetime_ptr = ctypes.POINTER(wintypes.FILETIME)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (filetime_ptr,) * 4
+    kernel.GetProcessTimes.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    # PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE; never PROCESS_TERMINATE.
+    handle = kernel.OpenProcess(0x1000 | 0x00100000, False, pid)
+    if not handle:
+        return ""
+    try:
+        created, exited, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+        if not kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
+                                      ctypes.byref(kernel_time), ctypes.byref(user_time)):
+            return ""
+        # WAIT_TIMEOUT (258) at zero timeout means the process is still alive.
+        # Unlike GetExitCodeProcess this cannot confuse exit code 259 with life.
+        if kernel.WaitForSingleObject(handle, 0) != 258:
+            return ""
+        creation_time = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        return f"win32:{pid}:{creation_time:016x}" if creation_time else ""
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def process_identity(pid: int) -> str:
+    # Reject malformed IDs before any OS call (including DWORD truncation on Windows).
+    limit = 0xFFFFFFFF if os.name == "nt" else 0x7FFFFFFF
+    if type(pid) is not int or not 0 < pid <= limit:
+        return ""
+    if os.name == "nt":
+        return _windows_process_identity(pid)
     try:
         stat=Path(f"/proc/{pid}/stat").read_text().rsplit(") ",1)[1].split()
         return "proc:"+stat[19]
@@ -514,16 +571,13 @@ def finish(args) -> int:
             print(f"[run_sim] {exc}", file=sys.stderr)
             if verdict in ("PASS", "COMPILED"):
                 record["verdict"] = verdict = "INCONCLUSIVE"
-    atomic_json(target, record)
-    if verdict in ("PASS", "COMPILED"):
-        atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
     index = Path(record["state_dir"]) / "verify-evidence.json"
-    lock = index.with_suffix(".lock")
-    descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "w") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
+    with locked_file(index.with_suffix(".lock")):
         data: dict = json.loads(index.read_text()) if index.is_file() else {"schema_version": 1, "runs": []}
         data["runs"].append(record)
+        atomic_json(target, record)
+        if verdict in ("PASS", "COMPILED"):
+            atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
         atomic_json(index, data)
     print(f"[{getattr(args, 'label', 'run_sim')}] verdict={verdict}; evidence={target}")
     return args.exit_code if args.exit_code else (0 if verdict in ("PASS", "COMPILED") else 3)
@@ -541,6 +595,67 @@ def tracked_files(root: Path, track: Path) -> set[str]:
     return tracked_paths(root, track.read_text().splitlines())
 
 
+def validate_cocotb_xml(path: Path, seed: str, modules: dict[str, str]) -> int:
+    """Require a complete cocotb 2.1 xUnit report for the requested seed/modules."""
+    import xml.etree.ElementTree as ET
+
+    stat = path.stat()
+    if (not path.is_file() or path.is_symlink() or stat.st_nlink != 1
+            or getattr(stat, "st_file_attributes", 0) & 0x400):
+        raise ValueError("cocotb result is not a regular unlinked XML file")
+    try:
+        tree = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        raise ValueError("invalid cocotb results XML") from exc
+    suites = tree.findall("testsuite")
+    if tree.tag != "testsuites" or not suites:
+        raise ValueError("missing cocotb test suites")
+    seen = set()
+    for suite in suites:
+        cases = suite.findall("testcase")
+        if (not cases or suite.get("tests") != str(len(cases))
+                or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped"))):
+            raise ValueError("incomplete or unsuccessful cocotb suite")
+        for case in cases:
+            module, name = case.get("classname"), case.get("name")
+            properties = {item.get("name"): item.get("value")
+                          for item in case.findall("./properties/property")}
+            file = Path(properties.get("file") or "")
+            if (module not in modules or not name or (module, name) in seen
+                    or any(case.find(tag) is not None for tag in ("error", "failure", "skipped"))
+                    or properties.get("cocotb") != "True" or properties.get("random_seed") != seed
+                    or not file.is_absolute() or file.resolve() != Path(modules[module])):
+                raise ValueError("cocotb testcase does not match the requested seed and bound module")
+            seen.add((module, name))
+    if {module for module, _ in seen} != set(modules):
+        raise ValueError("not every requested cocotb module executed")
+    return len(seen)
+
+
+def intact_cocotb_results(record: dict) -> bool:
+    """Keep the original xUnit evidence, not merely a successful console summary."""
+    try:
+        seeds, modules, results = record["seeds"], record["test_modules"], record["seed_results"]
+        if (not isinstance(seeds, list) or not seeds or len(set(seeds)) != len(seeds)
+                or not isinstance(modules, dict) or not modules or set(seeds) != set(results)
+                or not set(modules.values()) <= set(record["sources"])
+                or len(record["seed_log_sizes"]) != len(seeds)):
+            return False
+        outdir = Path(record["outdir"]).resolve()
+        seen = set()
+        for seed in seeds:
+            entry = results[seed]
+            path = Path(entry["path"])
+            if (path.resolve() != path or not path.is_relative_to(outdir) or path in seen
+                    or digest(path) != entry["sha256"]
+                    or validate_cocotb_xml(path, seed, modules) != entry["tests"]):
+                return False
+            seen.add(path)
+        return True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def logged_verdict(record: dict) -> str:
     """A PASS needs intact logs; a recorded failure survives log rotation."""
     if record["verdict"] != "PASS":
@@ -553,6 +668,8 @@ def logged_verdict(record: dict) -> str:
         log = Path(runtime["path"])
         if not log.is_file() or digest(log) != runtime["sha256"]:
             return "INVALID"
+    if record.get("origin") == "native-cocotb-regression" and not intact_cocotb_results(record):
+        return "INVALID"
     if record.get("check_points_classified") is not True:
         with log.open(encoding="utf-8", errors="replace") as stream:
             if log_has_failed_point(stream):
@@ -681,6 +798,30 @@ def runner_files(root: Path, argv: list[str], remote_host: str | None, remote_ro
     return [project_runner_file(root, Path(executable))]
 
 
+def windows_runner_binding(root: Path, argv: list[str], env: dict) -> tuple[list[str], list[str]]:
+    """Bind the literal local executable and an identifiable project runner.
+
+    Execute the absolute resolved executable, not another PATH lookup.
+    Project runner paths retain the selected spelling for later validation.
+    """
+    from rat_windows_process import resolve_executable
+
+    executable = resolve_executable(argv[0], root, env)
+    name = executable.stem.lower()
+    if name == "python" or re.fullmatch(r"python[0-9]+(?:\.[0-9]+)?", name):
+        script = interpreter_script(name, argv[1:])
+        if script.suffix.lower() != ".py" or (script.anchor and not script.is_absolute()):
+            raise ValueError(f"Windows Python must run an identifiable .py project script; {RUNNER_HINT}")
+        files = [project_runner_file(root, script)]
+    elif name in NOT_RUNNERS or name in INTERPRETERS or name in {
+        "cmd", "powershell", "pwsh", "py", "pythonw", "wsl", "make", "gmake", "ssh", "docker",
+    }:
+        raise ValueError(f"unsupported Windows verification launcher: {name}; {RUNNER_HINT}")
+    else:
+        files = [project_runner_file(root, executable)]
+    return [str(executable), *argv[1:]], files
+
+
 def case_source_names(record: dict, paths) -> frozenset[str]:
     # Older make records can hold a filesystem alias. Compare their current
     # spelling only after checking the original paths and content hashes.
@@ -694,6 +835,15 @@ def bound_runner(record: dict, sources: frozenset[str]) -> bool:
     if record.get("origin") != "verify-run":
         return True
     root = Path(record["root"]).resolve()
+    if record.get("execution_platform") == "win32":
+        executable = record.get("runner_executable")
+        argv = record.get("argv")
+        if (not isinstance(executable, str) or not executable or not isinstance(argv, list)
+                or not argv or argv[0] != executable or not Path(executable).is_absolute()
+                or str(Path(executable).resolve()) not in sources
+                or record.get("remote_host") or record.get("remote_root")
+                or not record.get("runner_files")):
+            return False
     if "runner_files" in record:
         files = record["runner_files"]
         if not isinstance(files, list) or not files:
@@ -824,10 +974,11 @@ def running_cover(root: Path, tracked: set[str], runs: Path) -> bool:
             if (record["verdict"] != "RUNNING" or record.get("compile_only")
                     or record.get("host") != socket.gethostname()
                     or not record.get("runner_identity")
-                    or process_identity(record["runner_pid"]) != record["runner_identity"]
-                    or not unchanged(record["sources"], record.get("source_identity"))):
+                    or not unchanged(record["sources"], record.get("source_identity"))
+                    or process_identity(record["runner_pid"]) != record["runner_identity"]):
                 continue
-            os.kill(record["runner_pid"], 0)
+            if os.name != "nt":
+                os.kill(record["runner_pid"], 0)
             covered.update(record["sources"])
         except (OSError, ValueError, KeyError, TypeError):
             continue

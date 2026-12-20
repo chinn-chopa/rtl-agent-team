@@ -23,6 +23,9 @@ conventions, mandatory protocol rules per standard, assertion templates, and esc
 
 # Workflow
 
+
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+
 ## Step 0: Context Bootstrap (MANDATORY)
 
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
@@ -72,14 +75,8 @@ Task(subagent_type="rtl-agent-team:sva-extractor",
      prompt="Read all rtl/*/*.sv files. For each module:
 1. Identify bus interface type: AXI4, AXI4-Lite, AXI3, AHB-Lite, APB3, or none.
 2. List all interface signals found.
-3. Verify signals use i_/o_ prefix convention per CLAUDE.md:
-   AXI slave: i_awvalid, o_awready, i_awaddr, i_wvalid, o_wready, i_wdata, i_wstrb, i_wlast,
-              o_bvalid, i_bready, o_bresp, i_arvalid, o_arready, i_araddr,
-              o_rvalid, i_rready, o_rdata, o_rresp, o_rlast
-   AHB slave: i_hsel, i_haddr, i_htrans, i_hwrite, i_hsize, i_hburst, i_hwdata, o_hrdata, o_hready, o_hresp
-   APB slave: i_psel, i_penable, i_pwrite, i_paddr, i_pwdata, o_prdata, o_pready, o_pslverr
-   Clock/reset: {domain}_clk / {domain}_rst_n (NOT ACLK, ARESETn, clk_i, rst_ni)
-4. Flag any non-conformant signal names as CONVENTION violations.
+3. Map each protocol signal to its actual declared RTL identifier, direction, width and domain clock/reset. Verify against approved project rules (RAT defaults only if absent).
+4. Report actual style deviations separately from protocol defects; do not rename the interface.
 5. List any existing SVA assertions already in the RTL.
 Output a structured interface inventory per module.")
 ```
@@ -186,7 +183,8 @@ violations that cause data corruption in multi-outstanding-transaction scenarios
 
 ## Protocol Signal Naming Conventions
 
-Protocol SVA assertions MUST use the project port naming conventions (CLAUDE.md):
+Use actual declared DUT signal names, directions, widths, clock domains and specified reset behavior. Follow approved project style (including applicable project instructions and `project.rtl_style` in root `rat_config.json`; see `systemverilog`). RAT naming examples are fallback examples only, not a basis for renaming DUT signals or rejecting approved style. Preserve all verification checks.
+The following AXI/AHB/APB names are RAT-default examples; adapt them to the actual bus interface.
 
 AXI signal naming (with `i_`/`o_` prefix based on slave perspective):
 - Write Address: `i_awvalid`, `o_awready`, `i_awaddr`, `i_awlen`, `i_awsize`, `i_awburst`
@@ -204,7 +202,7 @@ APB signal naming (slave perspective):
 - `o_prdata`, `o_pready`, `o_pslverr`
 
 Clock/Reset: `{domain}_clk` (e.g., `axi_clk` or `sys_clk`), `{domain}_rst_n`
-NOT: `ACLK`, `ARESETn`, `clk_i`, `rst_ni`
+Names such as `ACLK`, `ARESETn`, `clk_i`, `rst_ni` are valid when declared by the project.
 
 Note: For master-perspective modules, `i_`/`o_` directions are reversed.
 
@@ -213,13 +211,13 @@ Note: For master-perspective modules, `i_`/`o_` directions are reversed.
 - Protocol type cannot be identified from RTL → ask user to specify (AXI3/AXI4/AXI4-Lite/AHB-Lite/APB3)
 - Protocol violation found → report with waveform evidence, do NOT auto-fix RTL
 - Assertions cause simulation performance >10x slowdown → report to user, suggest formal tool
-- RTL uses non-conformant signal names (e.g., `AWVALID`) → flag as convention violation, request fix before protocol verification
+- Report actual project-style violations separately; verify protocol on the declared interface without renaming it.
 
 ## Final Checklist
 
 - [ ] Bus protocol type identified
-- [ ] All protocol signals use `i_`/`o_` prefix convention
-- [ ] SVA assertions use correct signal names (`i_awvalid`, `o_awready`, `sys_clk`, etc.)
+- [ ] All protocol signals mapped to the actual declared interface
+- [ ] SVA assertions use actual DUT signals and specified clock/reset behavior
 - [ ] SVA assertions written covering all mandatory protocol rules
 - [ ] Assertions bound and simulation run via Bash CLI
 - [ ] reviews/phase-5-verify/protocol-report.md written with PASS/FAIL
@@ -229,7 +227,7 @@ Note: For master-perspective modules, `i_`/`o_` directions are reversed.
 ## AXI4 Full Rules and Key Protocol Rules
 
 For AXI4 full (not Lite), also check: burst length/size consistency, wrap alignment, exclusive access.
-For multi-clock designs, use `axi_clk`/`axi_rst_n` in assertion clock instead of `sys_clk`.
+For multi-clock designs, use the actual bus domain clock/reset in assertions.
 Protocol assertions can also be run with SymbiYosys formal (via rtl-p5s-sva-check skill) for exhaustive coverage.
 
 Key AXI protocol rules to verify:

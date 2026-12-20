@@ -11,11 +11,15 @@ Writes updated state file in place and prints verdict:
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from rat_file_lock import locked_file  # noqa: E402
 
 
 VALID_VERDICTS = {
@@ -145,7 +149,26 @@ def evaluate_convergence(state, curr_report, targets, weights, clock_hz=None):
     return "CONTINUE"
 
 
+def save_state(state_path, state):
+    dir_ = os.path.dirname(state_path) or "."
+    fd, tmp_path = tempfile.mkstemp(prefix=".ppa-state-", dir=dir_)
+    try:
+        with os.fdopen(fd, "w") as tmp_f:
+            json.dump(state, tmp_f, indent=2)
+        os.replace(tmp_path, state_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--refresh-timestamp":
+        state_path = argv[2]
+        with locked_file(state_path + ".lock"):
+            state = load_json(state_path)
+            state["last_cycle_timestamp"] = int(time.time())
+            save_state(state_path, state)
+        return 0
     if len(argv) < 4:
         print(
             "Usage: compute_delta.py <curr.json> <state.json> <requirements.json>",
@@ -162,28 +185,13 @@ def main(argv):
     # Use a dedicated lock file that never moves so the lock remains valid
     # across os.replace (which swaps the state file's inode).
     lock_path = str(state_path) + ".lock"
-    with open(lock_path, "a") as lock_f:      # "a" so we neither truncate nor require pre-existence
-        fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
-        try:
-            state = load_json(state_path)     # now safe inside critical section
-            verdict = evaluate_convergence(state, curr, targets, weights, clock_hz=clock_hz)
-            if verdict not in VALID_VERDICTS:
-                print(f"Internal error: invalid verdict '{verdict}'", file=sys.stderr)
-                return 2
-            dir_ = os.path.dirname(state_path) or "."
-            fd, tmp_path = tempfile.mkstemp(prefix=".ppa-state-", dir=dir_)
-            try:
-                with os.fdopen(fd, "w") as tmp_f:
-                    json.dump(state, tmp_f, indent=2)
-                os.replace(tmp_path, state_path)
-            except BaseException:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-                raise
-        finally:
-            fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
+    with locked_file(lock_path):
+        state = load_json(state_path)
+        verdict = evaluate_convergence(state, curr, targets, weights, clock_hz=clock_hz)
+        if verdict not in VALID_VERDICTS:
+            print(f"Internal error: invalid verdict '{verdict}'", file=sys.stderr)
+            return 2
+        save_state(state_path, state)
     print(verdict)
     return 0
 

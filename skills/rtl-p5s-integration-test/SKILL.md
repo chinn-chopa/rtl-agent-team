@@ -68,7 +68,7 @@ Apply steps 1-6 to every requested top-level module — do not stop after the fi
 Integration test orchestration:
 ```
 Task(subagent_type="rtl-agent-team:p5s-integration-orchestrator",
-     prompt="Execute Tier 4 integration testing. User input: $ARGUMENTS")
+     prompt="Execute Tier 4 integration testing on actual declared interfaces and domain clock/reset contracts. Apply approved project style; RAT fallback only if absent. User input: $ARGUMENTS")
 ```
 
 Do not perform simulation work directly — the orchestrator manages connectivity checks, data flow tests, reset propagation tests, handshake verification, and end-to-end reference comparison.

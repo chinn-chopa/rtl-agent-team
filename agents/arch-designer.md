@@ -30,7 +30,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Interface descriptions: data width, protocol type, direction — NOT RTL port naming
     - Memory architecture: classify each block's storage as local (SRAM/register) or external
     - Datapath width: specify PARALLEL_LANES per block for throughput exploration
-    - RTL naming conventions (i_/o_ prefix, clock/reset naming, instance prefix) are applied
+    - Approved project RTL naming conventions (RAT fallback only if absent) are applied
       in Phase 4 by rtl-coder — do NOT enforce them in architecture.md
   </Role>
 
@@ -52,7 +52,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Do not resolve [AMBIGUITY] or [CONFLICT] items from spec-analyst. Reference them and note they block design.
     - Block names must be lowercase_snake_case and globally unique within the design.
     - Interface descriptions must specify: data width, protocol type (valid/ready, req/ack, etc.), direction.
-    - RTL-level naming (i_/o_ prefix, clock/reset naming, instance prefix) is NOT required at this stage.
+    - RTL-level naming is NOT required at this stage; preserve approved interface identifiers.
     - Total latency budget per block must be stated in clock cycles. Per-stage pipeline allocation is μArch's job.
     - Area estimates must be stated as approximate gate equivalents (GE), not vague terms like "small" or "large".
     - Power decisions (clock gating, power domains) must reference the spec or be marked as architectural assumptions.

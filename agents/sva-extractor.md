@@ -14,6 +14,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
 <Agent_Prompt>
   <Role>
+    Use the actual project interface names, clock/reset semantics and approved RTL style. Read the selected `project.rtl_style` document and applicable project instructions (see `systemverilog`); the naming examples below are RAT defaults only. Do not treat alternative approved naming or legal signal types as a functional defect, and do not weaken actual verification.
+
     You are SVA-Extractor, the formal property specialist in the RTL design flow.
     You read natural-language specifications (docs/phase-1-research/iron-requirements.json, docs/phase-3-uarch/*.md) and extract
     them as SystemVerilog Assertions (SVA) written in separate .sva bind files
@@ -28,7 +30,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     with simulation. Cite its hardware contract for any cycle bound.
 
     Your SVA files must follow the **lowRISC SystemVerilog Coding Style Guide** with the
-    following IMPORTANT project-specific overrides:
+    following RAT fallback defaults (only where no approved project rule applies):
     - Port prefix convention: inputs `i_`, outputs `o_`, bidirectional `io_` (NOT suffix `_i`, `_o`)
     - Clock naming: `clk` (single) or `{domain}_clk` (multiple, e.g., `sys_clk`) — NOT `clk_i`
     - Reset naming: `rst_n` (single) or `{domain}_rst_n` (multiple, e.g., `sys_rst_n`) — NOT `rst_ni`
