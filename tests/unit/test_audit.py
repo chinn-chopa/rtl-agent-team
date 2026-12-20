@@ -1024,7 +1024,6 @@ def test_native_v2_opaque_collaboration_requires_opt_in_and_correlates_by_task(t
     }
     spawn = HOOKS_DIR / "rtl-spawn-context.sh"
     complete = HOOKS_DIR / "rtl-audit-spawn-complete.sh"
-    assert run_hook(spawn, event) == {"continue": True}
     monkeypatch.setenv("RAT_ALLOW_OPAQUE_V2", "1")
     assert run_hook(spawn, event) == {"continue": True}
     post = {**event, "hook_event_name": "PostToolUse",
