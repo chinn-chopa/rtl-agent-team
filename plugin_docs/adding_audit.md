@@ -94,3 +94,8 @@ UTF-8 и переводы строк LF. `task_name` содержит факти
 4. **RAT tags in agent output**: Captured from LLM text output, not hook JSON.
 5. **Prompt self-report**: Agents save their task descriptions since hook stdin
    may not include the full prompt field.
+На Codex v2 с opaque `collaborationspawn_agent` можно включить ограниченный
+режим `RAT_ALLOW_OPAQUE_V2=1`. Он проверяет только session/call/task
+correlation и сохраняет hash opaque message. В аудите записывается
+`role_identity=UNVERIFIED`, а role-body integrity не объявляется PASS.
+По умолчанию режим выключен.

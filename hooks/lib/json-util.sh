@@ -431,7 +431,7 @@ jsonu_spawn_event() {
   SPAWN_HANDOFF_AUDIT=""
   _JSE_TOOL=$(jsonu_get_root_string "$1" "tool_name")
   case "$_JSE_TOOL" in
-    spawn_agent)
+    spawn_agent|collaborationspawn_agent)
       [ "$JSONU_PARSER_MODE" != sed ] || return 1
       _JSE_PY=$(jsonu_python) || return 1
       _JSE_DATA=$(printf '%s' "$1" | "$_JSE_PY" -c '
@@ -467,7 +467,7 @@ def role_body_handoff(message, requested_task, roles_dir):
 
 try:
     event = json.load(sys.stdin)
-    if event["tool_name"] != "spawn_agent" or event["hook_event_name"] != sys.argv[1]:
+    if event["tool_name"] not in ("spawn_agent", "collaborationspawn_agent") or event["hook_event_name"] != sys.argv[1]:
         sys.exit(1)
     session = event["session_id"]
     call = event["tool_use_id"]
@@ -484,12 +484,22 @@ try:
     if api == "v2":
         requested_task = tool["task_name"]
         if (not isinstance(requested_task, str)
-                or not re.fullmatch(r"[a-z0-9_]+", requested_task)
+                or not re.fullmatch(r"rat_[a-z0-9_]+", requested_task)
                 or requested_task == "root" or tool.get("fork_context") is not None):
             sys.exit(1)
     handoff_audit = ""
     if api == "v2" and "agent_type" not in tool:
-        role, handoff_audit = role_body_handoff(message, requested_task, Path(sys.argv[2]))
+        if message.startswith("gAAAA"):
+            if os.environ.get("RAT_ALLOW_OPAQUE_V2") != "1":
+                sys.exit(1)
+            role = "rtl-agent-team:opaque-v2"
+            handoff_audit = "," + json.dumps({
+                "handoff_mode": "opaque-v2",
+                "role_identity": "UNVERIFIED",
+                "requested_message_sha256": hashlib.sha256(message.encode()).hexdigest(),
+            })[1:-1]
+        else:
+            role, handoff_audit = role_body_handoff(message, requested_task, Path(sys.argv[2]))
     else:
         role = tool["agent_type"]
         if not isinstance(role, str) or not re.fullmatch(r"rtl-agent-team:[a-z0-9][a-z0-9-]*", role):
