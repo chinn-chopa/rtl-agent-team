@@ -437,6 +437,7 @@ jsonu_spawn_event() {
       _JSE_DATA=$(printf '%s' "$1" | "$_JSE_PY" -c '
 import hashlib
 import json
+import os
 import re
 import sys
 import uuid
