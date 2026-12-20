@@ -18,7 +18,7 @@ CWD=$(dirname "$RAT_DIR")  # the project root, even when the session has cd'd in
 # Select the actual host's schema; do not infer RAT identity from a generic worker.
 jsonu_spawn_event "$INPUT" PostToolUse || emit_post_continue
 SHORT_NAME="$SPAWN_ROLE"
-if [ "$SPAWN_MODE" = native-spawn ] && [ "$SHORT_NAME" != opaque-v2 ] && [ ! -f "$SCRIPT_DIR/../agents/$SHORT_NAME.md" ]; then
+if [ "$SPAWN_MODE" = native-spawn ] && [ ! -f "$SCRIPT_DIR/../agents/$SHORT_NAME.md" ]; then
   emit_post_continue
 fi
 

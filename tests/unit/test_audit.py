@@ -1012,32 +1012,6 @@ def test_native_v2_role_body_correlates_without_agent_type(tmp_project):
     assert events[2]["status"] == "success"
 
 
-def test_native_v2_opaque_collaboration_requires_opt_in_and_correlates_by_task(tmp_project, monkeypatch):
-    audit = _native_audit_sessions(tmp_project)
-    task = "rat_test_plan_writer__pr15"
-    event = _native_spawn_event(tmp_project)
-    event["tool_name"] = "collaborationspawn_agent"
-    event["tool_input"] = {
-        "task_name": task,
-        "message": "gAAAAABopaque-codex-v2-payload",
-        "fork_turns": "none",
-    }
-    spawn = HOOKS_DIR / "rtl-spawn-context.sh"
-    complete = HOOKS_DIR / "rtl-audit-spawn-complete.sh"
-    monkeypatch.setenv("RAT_ALLOW_OPAQUE_V2", "1")
-    assert run_hook(spawn, event) == {"continue": True}
-    post = {**event, "hook_event_name": "PostToolUse",
-            "tool_response": json.dumps({"task_name": f"/root/{task}"})}
-    run_hook(complete, post)
-    trace = audit / _NATIVE_OWNER / "trace.jsonl"
-    events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
-    assert [entry["event"] for entry in events] == ["session_start", "spawn_start", "spawn_complete"]
-    assert events[1]["agent"] == "opaque-v2"
-    assert events[1]["handoff_mode"] == "opaque-v2"
-    assert events[1]["role_identity"] == "UNVERIFIED"
-    assert events[2]["task_name"] == f"/root/{task}"
-
-
 @pytest.mark.parametrize("case", [
     "foreign", "phase", "same-phase-other-skill", "child", "legacy",
     "invalid-owner", "unowned-loop", "completed", "busy", "missing-audit", "replay",
