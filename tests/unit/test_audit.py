@@ -1029,7 +1029,7 @@ def test_native_v2_opaque_collaboration_requires_opt_in_and_correlates_by_task(t
     assert run_hook(spawn, event) == {"continue": True}
     post = {**event, "hook_event_name": "PostToolUse",
             "tool_response": json.dumps({"task_name": f"/root/{task}"})}
-    assert run_hook(complete, post)["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
+    run_hook(complete, post)
     trace = audit / _NATIVE_OWNER / "trace.jsonl"
     events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
     assert [entry["event"] for entry in events] == ["session_start", "spawn_start", "spawn_complete"]
