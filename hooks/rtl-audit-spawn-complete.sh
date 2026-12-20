@@ -49,7 +49,7 @@ _AUDIT_FIELDS=""
 if [ "$SPAWN_MODE" = native-spawn ]; then
   _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"spawn_api\":\"$SPAWN_API\""
   if [ "$SPAWN_API" = v2 ]; then
-    _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\",\"task_name\":\"$SPAWN_TASK_NAME\""
+    _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\",\"task_name\":\"$SPAWN_TASK_NAME\"${SPAWN_HANDOFF_AUDIT}"
   else
     _AUDIT_FIELDS="${_AUDIT_FIELDS},\"agent_id\":\"$(jsonu_escape "$SPAWN_AGENT_ID")\""
   fi

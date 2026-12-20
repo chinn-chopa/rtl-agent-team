@@ -8,6 +8,7 @@ Validates:
 - Hook trace extensions in spawn-context, edit-tracker, skill-activation
 """
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -946,6 +947,71 @@ def _native_spawn_snapshot(root):
             for p in (root / ".rat").rglob("*") if p.is_file()}
 
 
+def test_native_v2_role_body_correlates_without_agent_type(tmp_project):
+    audit = _native_audit_sessions(tmp_project)
+    role = "p4-rtl-sanity-orchestrator"
+    task = "rat_p4_rtl_sanity_orchestrator__fixture"
+    role_source = (REPO_ROOT / "agents" / f"{role}.md").read_text(encoding="utf-8")
+    body = role_source.split("\n---\n", 1)[1].strip("\n")
+    message = f"RAT-ROLE: rtl-agent-team:{role}\n{body}\n\nRAT-TASK:\nRead-only fixture task."
+    event = _native_spawn_event(tmp_project)
+    event["tool_input"] = {"task_name": task, "message": message,
+                           "model": "gpt-6.3-astra", "fork_turns": "none"}
+    spawn = HOOKS_DIR / "rtl-spawn-context.sh"
+    complete = HOOKS_DIR / "rtl-audit-spawn-complete.sh"
+    state = tmp_project / ".rat/state"
+    active = {"skill": "rtl-p4-rapid-impl", "owner_session_id": _NATIVE_OTHER,
+              "active": True, "all_complete": False}
+    (state / "skill-active.json").write_text(json.dumps(active), encoding="utf-8")
+
+    before = _native_spawn_snapshot(tmp_project)
+    for fields in ({"task_name": "generic"}, {"task_name": "rat_rtl_coder"},
+                   {"task_name": "rat_unknown_role", "message": message.replace(role, "unknown-role")},
+                   {"message": f"RAT-ROLE: rtl-agent-team:{role}\nRAT-TASK:\nNo body"},
+                   {"message": message.replace(body, body + " altered")},
+                   {"agent_type": None}, {"agent_type": "worker"}):
+        invalid = {**event, "tool_input": {**event["tool_input"], **fields}}
+        assert run_hook(spawn, invalid) == {"continue": True}
+        assert _native_spawn_snapshot(tmp_project) == before
+    result = run_hook(spawn, event)
+    assert result.get("hookSpecificOutput", {}).get("permissionDecision") == "deny", result
+    assert _native_spawn_snapshot(tmp_project) == before
+
+    active["owner_session_id"] = _NATIVE_OWNER
+    (state / "skill-active.json").write_text(json.dumps(active), encoding="utf-8")
+    assert run_hook(spawn, event) == {"continue": True}
+    assert (state / "spawn-context.json").is_file()
+    before = _native_spawn_snapshot(tmp_project)
+    post = {**event, "hook_event_name": "PostToolUse",
+            "tool_response": json.dumps({"task_name": f"/root/{task}"})}
+    for fields in ({"session_id": _NATIVE_OTHER}, {"tool_use_id": "other-call"},
+                   {"tool_response": json.dumps({"task_name": f"/root/other_{task}"})},
+                   {"tool_response": json.dumps({"task_name": f"/root/{task}", "error": "failed"})},
+                   {"hook_event_name": "PostToolUseFailure"},
+                   {"tool_input": {**event["tool_input"], "message": message + " Changed."}},
+                   {"tool_input": {**event["tool_input"], "agent_type": f"rtl-agent-team:{role}"}}):
+        assert run_hook(complete, {**post, **fields}) == {"continue": True}
+        assert _native_spawn_snapshot(tmp_project) == before
+    assert run_hook(spawn, event)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert _native_spawn_snapshot(tmp_project) == before
+    assert "SPAWN OK" in run_hook(complete, post)["hookSpecificOutput"]["additionalContext"]
+    after = _native_spawn_snapshot(tmp_project)
+    assert run_hook(complete, post) == {"continue": True}
+    assert _native_spawn_snapshot(tmp_project) == after
+    trace = audit / _NATIVE_OWNER / "trace.jsonl"
+    events = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    assert [entry["event"] for entry in events] == ["session_start", "spawn_start", "spawn_complete"]
+    for entry in events[1:]:
+        assert entry["agent"] == role
+        assert entry["tool_use_id"] == event["tool_use_id"]
+        assert entry["spawn_api"] == "v2"
+        assert entry["requested_task_name"] == task
+        assert entry["requested_role_body_sha256"] == hashlib.sha256(body.encode()).hexdigest()
+        assert entry["requested_message_sha256"] == hashlib.sha256(message.encode()).hexdigest()
+    assert events[2]["task_name"] == f"/root/{task}"
+    assert events[2]["status"] == "success"
+
+
 @pytest.mark.parametrize("case", [
     "foreign", "phase", "same-phase-other-skill", "child", "legacy",
     "invalid-owner", "unowned-loop", "completed", "busy", "missing-audit", "replay",
@@ -1107,3 +1173,26 @@ def test_session_end_and_reopen_retention(tmp_project):
     event(_NATIVE_OTHER, "SessionStart", AUDIT_MAX_SESSIONS="1")
     assert not owner.exists()
     assert (audit / _NATIVE_OTHER / "session-open").is_file()
+
+
+@pytest.mark.parametrize("trace_content", [None, "{broken\n"])
+def test_session_end_reports_incomplete_trace_and_keeps_open_receipt(tmp_project, trace_content):
+    session = tmp_project / ".rat/audit" / _NATIVE_OWNER
+    session.mkdir(parents=True)
+    marker = session / "session-open"
+    marker.touch()
+    trace = session / "trace.jsonl"
+    if trace_content is not None:
+        trace.write_text(trace_content, encoding="utf-8")
+
+    outcome = run_hook(HOOKS_DIR / "rtl-audit-init.sh", {
+        "cwd": str(tmp_project), "session_id": _NATIVE_OWNER, "hook_event_name": "SessionEnd",
+    })
+
+    assert outcome.get("rc") == 1
+    assert "session remains open" in outcome["stderr"]
+    assert marker.is_file()
+    if trace_content is None:
+        assert not trace.exists()
+    else:
+        assert trace.read_text(encoding="utf-8") == trace_content

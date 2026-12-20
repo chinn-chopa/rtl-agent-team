@@ -136,7 +136,7 @@ if [ -f "$_AUDIT_LIB" ]; then
     if [ "$SPAWN_MODE" = native-spawn ]; then
       _AUDIT_FIELDS=",\"tool_use_id\":\"$(jsonu_escape "$SPAWN_CALL_ID")\",\"spawn_api\":\"$SPAWN_API\""
       if [ "$SPAWN_API" = v2 ]; then
-        _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\""
+        _AUDIT_FIELDS="${_AUDIT_FIELDS},\"requested_task_name\":\"$SPAWN_REQUEST_TASK\"${SPAWN_HANDOFF_AUDIT}"
       fi
     fi
     _AUDIT_SEQ=$(audit_trace_append "$CWD" \
